@@ -2,14 +2,17 @@
 
 ## Done
 - **Phase 0**: `docs/PLAN.md`, `docs/DECISIONS.md`, `docs/MVP_BLUEPRINT.md`, `.env.example`, `.gitignore`, git initialized.
-- **Phase 1 (Foundation)**: SQLite schema, append-only `agent_steps` DB triggers, 4-persona 14-day seed + Ramesh mismatch, multilingual consent, server-side RBAC. (4/4 tests passing)
-- **Phase 2 (Core Loop & Eval Suite)**:
-  - PII masker (`backend/core/pii.py`), API budget guard (`backend/core/budget.py`), strict Pydantic `ExtractionRecord`, Number-in-Explanation Validator, Regulatory Wording Guardrail, Prompt Injection Detector (`backend/core/validators.py`).
-  - Multi-provider `LanguageAdapter` (`backend/adapters/language.py`): Gemini 2.5 Flash LLM + multimodal STT, Sarvam optional STT, deterministic Indic fallback parser, labelled cached replay.
-  - 50-case multilingual evaluation dataset (`hi`, `kn`, `ta`, `te`, `en`) + automated eval runner (`backend/eval/runner.py`). Local fallback eval: 100% per-field accuracy, 6/6 prompt injections detected, 0 unsupported numbers, 0 regulatory wording violations. (9/9 tests passing)
+- **Phase 1 (Foundation)**: SQLite schema, append-only `agent_steps` DB triggers, 4-persona 14-day seed + Ramesh mismatch, multilingual consent, server-side RBAC.
+- **Phase 2 (Core Loop & Eval Suite)**: PII masker, budget guard, Pydantic extraction schema, Number Validator, Regulatory Wording Guardrail, Prompt Injection Detector, multi-provider LanguageAdapter, 50-case multilingual eval suite (100% local fallback accuracy, 6/6 injection detection, 0 unsupported numbers).
+- **Phase 3 (Reconciliation, Gap Math & Paytm Adapters)**:
+  - `backend/core/reconciliation.py`: Read-only settlement reconciliation keeping both figures on mismatch without overwriting.
+  - `backend/core/math_engine.py`: Trailing-average restock estimate, cash-gap math, triggers (`restock_gap`, `due_reminder`, `cash_heavy_day`, `missed_close`, `sales_dip`), voice history SQL engine.
+  - `backend/adapters/paytm.py`: Swappable `SettlementAdapter` (+ webhook simulator), `PaymentProposalAdapter` (idempotency, 10-min expiry, single-use, anomaly holds, simulated PIN handoff), `PartnerAdapter` (live consent-gated inbox + blocked read logging).
+  - `backend/services/close_pipeline.py`: End-to-end voice close orchestrator + degraded AI-Off manual form.
+  - All 14 backend unit tests passing.
 
 ## In Progress
-- **Phase 3 (Reconciliation & Gap)**: Mock Paytm Settlement/Soundbox adapter + webhook simulator, reconciliation engine (read-only settlement, flags mismatch without overwriting), deterministic trailing-average cash-gap math, triggers, full end-to-end voice close pipeline (`backend/services/close_pipeline.py`), unit tests.
+- **Phase 4 (FastAPI Server + Vendor Screen + Operator Console)** and **Phase 5 (P1 UI surfaces: Payments, Partner Inbox, Roles, History by Voice)** + **Phase 7 (Scenario Lab)**.
 
 ## Blocked
 - None.

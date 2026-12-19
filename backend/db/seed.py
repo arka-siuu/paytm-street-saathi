@@ -211,7 +211,7 @@ def seed_database(db_path: Path | None = None, reset: bool = False, reference_da
                 digital_amt = max(200, p["base_digital"] + (delta // 2))
                 purchase_amt = max(250, p["base_purchase"] + ((days_ago * 41) % 180) - 60)
 
-                if p["sales_dip_recent"] and days_ago <= 5:
+                if p["sales_dip_recent"] and days_ago <= 7:
                     cash_amt = int(cash_amt * 0.55)
                     digital_amt = int(digital_amt * 0.60)
 
