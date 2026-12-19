@@ -58,7 +58,7 @@ class AIToggleRequest(BaseModel):
 
 class ProviderSettingRequest(BaseModel):
     llm_provider: str = Field(..., pattern="^(gemini|openrouter|ollama|fallback_local|cached_replay)$")
-    stt_provider: str = Field(default="gemini", pattern="^(gemini|openrouter|sarvam|local_whisper|web_speech|text_fallback)$")
+    stt_provider: str = Field(default="gemini", pattern="^(gemini|openrouter|sarvam|web_speech|text_fallback)$")
 
 
 class GrantConsentRequest(BaseModel):

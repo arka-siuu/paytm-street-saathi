@@ -134,7 +134,6 @@ def run_voice_close(
             transcript_text, stt_confidence, stt_meta = transcribe_audio_bytes(
                 audio_bytes, audio_mime_type, language=lang,
                 provider_override=stt_row["value"] if stt_row else None,
-                vocab_terms=learning.learned_terms(conn) if learning.is_enabled(conn) else [],
             )
             stt_model_used = stt_meta.model
             total_cost += stt_meta.cost_inr

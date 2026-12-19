@@ -8,27 +8,7 @@ const LANG_BCP47: Record<string, string> = {
   en: "en-IN",
 };
 
-let currentAudio: HTMLAudioElement | null = null;
-
-/** Hindi readback uses the on-device Piper voice from the backend; other languages, or any
- *  failure, fall back to the browser's built-in voice. */
 export function speakText(text: string, lang = "hi"): void {
-  if (lang === "hi" && typeof window !== "undefined") {
-    fetch("/api/tts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text }) })
-      .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
-      .then((r) => {
-        currentAudio?.pause();
-        if ("speechSynthesis" in window) window.speechSynthesis.cancel();
-        currentAudio = new Audio(`data:${r.mime_type};base64,${r.audio_base64}`);
-        return currentAudio.play();
-      })
-      .catch(() => browserSpeak(text, lang));
-    return;
-  }
-  browserSpeak(text, lang);
-}
-
-function browserSpeak(text: string, lang: string): void {
   if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
   try {
     window.speechSynthesis.cancel();

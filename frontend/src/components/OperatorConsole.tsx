@@ -213,7 +213,7 @@ export const OperatorConsole: React.FC<Props> = ({ vendorId, health, summary, on
         </div>
       </div>
 
-      <AIInsightsPanel health={health} onRefresh={onRefresh} />
+      <AIInsightsPanel />
 
       <TrainedModelPanel />
 

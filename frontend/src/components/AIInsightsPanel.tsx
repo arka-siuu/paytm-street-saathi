@@ -11,7 +11,7 @@ function fmtParams(n?: number | null) {
 
 /** On-device model observability: STT, TTS and our trained decision model, with live up/down,
  *  the training data they learn from, and the opt-in learning loop. */
-export function AIInsightsPanel({ health, onRefresh }: { health: any; onRefresh: () => void }) {
+export function AIInsightsPanel() {
   const [data, setData] = useState<any>(null);
   const [replay, setReplay] = useState<any>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -26,8 +26,7 @@ export function AIInsightsPanel({ health, onRefresh }: { health: any; onRefresh:
 
   if (!data) return null;
   const loop = data.learning;
-  const sttProvider = health?.system_settings?.stt_provider;
-  const icons = [Mic, Volume2, BrainCircuit];
+    const icons = [Mic, Volume2, BrainCircuit];
 
   const playSample = async () => {
     setBusy("tts");
@@ -36,16 +35,6 @@ export function AIInsightsPanel({ health, onRefresh }: { health: any; onRefresh:
       await new Audio(`data:${r.mime_type};base64,${r.audio_base64}`).play();
       setTtsInfo(`${r.audio_s}s of speech made in ${r.latency_ms} ms (${r.real_time_factor}× real time)`);
       load();
-    } finally {
-      setBusy(null);
-    }
-  };
-  const toggleLocalStt = async () => {
-    setBusy("stt");
-    try {
-      const next = sttProvider === "local_whisper" ? "gemini" : "local_whisper";
-      await api.updateProvider(health?.system_settings?.llm_provider || "gemini", next);
-      onRefresh();
     } finally {
       setBusy(null);
     }
@@ -77,8 +66,8 @@ export function AIInsightsPanel({ health, onRefresh }: { health: any; onRefresh:
         <Sparkles className="h-4 w-4 text-paytm-cyan" /> AI Insights — On-Device Models
       </h3>
       <p className="mt-0.5 text-[11px] text-slate-500">
-        All three run on this laptop's CPU (4 threads each), with no network and no per-call cost. Status turns red if the last
-        call failed.
+        Zone and ops view only. Vendor phones use the API speech providers for every language; these on-device models are
+        benchmarked here (CPU, 4 threads, no network). Status turns red if the last call failed.
       </p>
 
       {/* Model cards */}
@@ -125,9 +114,7 @@ export function AIInsightsPanel({ health, onRefresh }: { health: any; onRefresh:
                 </div>
               )}
               {i === 0 && (
-                <button disabled={busy !== null} onClick={toggleLocalStt} className="mt-2 w-full rounded-lg bg-paytm-navy px-2 py-1 text-[11px] font-bold text-white disabled:opacity-50">
-                  {sttProvider === "local_whisper" ? "In use for voice closes · switch to Gemini" : "Use for voice closes"}
-                </button>
+                <p className="mt-2 text-[10px] text-slate-500">Observability benchmark only · vendor phones use the API speech provider</p>
               )}
               {i === 1 && (
                 <>

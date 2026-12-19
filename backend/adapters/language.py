@@ -436,22 +436,12 @@ def transcribe_audio_bytes(
     vocab_terms: list[str] | None = None,
 ) -> tuple[str, float, AdapterCallMeta]:
     """
-    Transcribe raw audio bytes via Gemini multimodal API, Sarvam AI, or on-device Whisper.
+    Transcribe raw audio bytes via Gemini multimodal API, OpenRouter or Sarvam AI (vendor path is API-only;
+    on-device models are shown in the operator console's AI Insights panel, not used here).
     Caller MUST immediately delete any temp audio file and log deletion.
     """
     settings = get_settings()
     provider = provider_override or settings.stt_provider
-
-    def _local() -> tuple[str, float, AdapterCallMeta]:
-        from backend.adapters import local_speech
-
-        r = local_speech.transcribe_local(audio_bytes, language, vocab_terms=vocab_terms or [])
-        return r["transcript"], 0.75, AdapterCallMeta(
-            provider="local_whisper", model=local_speech.STT_CARD["model"], cost_inr=0.0, latency_ms=r["latency_ms"]
-        )
-
-    if provider == "local_whisper":
-        return _local()
 
     if provider == "sarvam" and settings.sarvam_api_key:
         r = transcribe_with_sarvam(audio_bytes, mime_type, language)
@@ -478,11 +468,6 @@ def transcribe_audio_bytes(
             except Exception as e:  # noqa: BLE001 - provider errors vary; stats record the detail
                 last_error = e
         else:
-            # Every cloud provider failed: the on-device model keeps the close alive if installed.
-            from backend.adapters import local_speech
-
-            if local_speech.stt_installed():
-                return _local()
             raise last_error or RuntimeError("STT failed")
         return str(r.data.get("transcript", "")).strip(), float(r.data.get("confidence", 0.9)), AdapterCallMeta(
             provider=f"{r.provider}_audio",

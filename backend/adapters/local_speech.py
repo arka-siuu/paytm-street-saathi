@@ -1,5 +1,8 @@
 """On-device speech models: Whisper base (speech-to-text) and Piper Hindi (text-to-speech).
 
+Observability only: these power the operator console's AI Insights panel (zone/ops viewers).
+The vendor phone always uses the API speech providers.
+
 Both run on the laptop CPU with a capped thread count, load lazily, and report every call to the
 same provider stats the Operator Console shows for cloud models. Model files live in ./models
 (gitignored); see README for the download commands.
