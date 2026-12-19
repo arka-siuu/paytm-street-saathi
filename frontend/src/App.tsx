@@ -136,7 +136,7 @@ export default function App() {
         )}
         {activeTab === "arena" && <SurvivalArena />}
         {activeTab === "ops" && (
-          <OperatorConsole vendorId={vendorId} health={health} summary={summary} onRefresh={refresh} />
+          <OperatorConsole vendorId={vendorId} health={health} summary={summary} onRefresh={refresh} onSelectVendor={setVendorId} />
         )}
         {activeTab === "consent" && (
           <ConsentPartnerView

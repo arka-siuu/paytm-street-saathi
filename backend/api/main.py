@@ -726,6 +726,23 @@ def text_to_speech(req: TTSRequest) -> dict[str, Any]:
     return {"audio_base64": base64.b64encode(wav).decode("ascii"), "mime_type": "audio/wav", **meta}
 
 
+class SpeakRequest(BaseModel):
+    text: str = Field(..., min_length=1, max_length=400)
+    language: str = Field("hi", pattern="^(hi|kn|ta|te|en)$")
+
+
+@app.post("/api/speak")
+def speak(req: SpeakRequest) -> dict[str, Any]:
+    """Vendor readback in a natural voice (Gemini TTS). On failure the phone falls back to the browser voice."""
+    from backend.adapters.llm_backends import gemini_tts_wav
+
+    try:
+        wav = gemini_tts_wav(req.text, req.language)
+    except Exception:  # noqa: BLE001 - details are in the provider stats
+        raise HTTPException(status_code=503, detail="Voice service unavailable")
+    return {"audio_base64": base64.b64encode(wav).decode("ascii"), "mime_type": "audio/wav", "provider": "gemini_tts"}
+
+
 @app.get("/api/ops/models")
 def ops_models() -> dict[str, Any]:
     """Training card for the in-repo decision model (parameters, accuracy, loss curve)."""

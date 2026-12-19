@@ -187,6 +187,60 @@ def _timed(provider: str, fn):
 # Gemini (direct Google AI Studio API)
 # --------------------------------------------------------------------------------------
 
+_TTS_CACHE: dict[tuple[str, str], bytes] = {}
+_TTS_LOCK = threading.Lock()
+TTS_STYLE = {
+    "hi": "Speak gently and warmly, like a friendly neighbour, in natural everyday Hindi",
+    "kn": "Speak gently and warmly, like a friendly neighbour, in natural Kannada",
+    "ta": "Speak gently and warmly, like a friendly neighbour, in natural Tamil",
+    "te": "Speak gently and warmly, like a friendly neighbour, in natural Telugu",
+    "en": "Speak gently and warmly, like a friendly neighbour, with an Indian English accent",
+}
+
+
+def gemini_tts_wav(text: str, lang: str = "hi", voice: str = "Kore", timeout_s: float = 30.0) -> bytes:
+    """Natural spoken readback via Gemini TTS; returns a 24 kHz mono WAV. Cached per (text, language)."""
+    key = (text, lang)
+    with _TTS_LOCK:
+        if key in _TTS_CACHE:
+            return _TTS_CACHE[key]
+    settings = get_settings()
+    if not settings.google_api_key:
+        raise RuntimeError("Gemini key not configured")
+    url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent"
+    payload = {
+        "contents": [{"parts": [{"text": f"{TTS_STYLE.get(lang, TTS_STYLE['en'])}: {text}"}]}],
+        "generationConfig": {
+            "responseModalities": ["AUDIO"],
+            "speechConfig": {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": voice}}},
+        },
+    }
+    t0 = time.perf_counter()
+    try:
+        r = httpx.post(url, headers={"x-goog-api-key": settings.google_api_key}, json=payload, timeout=timeout_s)
+        r.raise_for_status()
+        b64 = r.json()["candidates"][0]["content"]["parts"][0]["inlineData"]["data"]
+    except Exception as e:  # noqa: BLE001
+        record_call("gemini_tts", False, int((time.perf_counter() - t0) * 1000), f"{type(e).__name__}: {str(e)[:160]}")
+        raise
+    record_call("gemini_tts", True, int((time.perf_counter() - t0) * 1000))
+    pcm = base64.b64decode(b64)
+    import io, wave
+
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(24000)
+        w.writeframes(pcm)
+    wav = buf.getvalue()
+    with _TTS_LOCK:
+        if len(_TTS_CACHE) > 64:
+            _TTS_CACHE.pop(next(iter(_TTS_CACHE)))
+        _TTS_CACHE[key] = wav
+    return wav
+
+
 def _gemini_generate(parts: list[dict[str, Any]], system_instruction: str | None, temperature: float, timeout_s: float) -> BackendResult:
     settings = get_settings()
     # Key goes in a header, never the URL, so httpx error messages (shown in the uptime panel) cannot leak it.

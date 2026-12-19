@@ -63,12 +63,8 @@ export function AIInsightsPanel() {
   return (
     <div className="rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-200">
       <h3 className="flex items-center gap-1.5 text-sm font-extrabold text-paytm-navy">
-        <Sparkles className="h-4 w-4 text-paytm-cyan" /> AI Insights — On-Device Models
+        <Sparkles className="h-4 w-4 text-paytm-cyan" /> On-device models
       </h3>
-      <p className="mt-0.5 text-[11px] text-slate-500">
-        Zone and ops view only. Vendor phones use the API speech providers for every language; these on-device models are
-        benchmarked here (CPU, 4 threads, no network). Status turns red if the last call failed.
-      </p>
 
       {/* Model cards */}
       <div className="mt-3 grid gap-3 md:grid-cols-3">
@@ -113,21 +109,17 @@ export function AIInsightsPanel() {
                   ))}
                 </div>
               )}
-              {i === 0 && (
-                <p className="mt-2 text-[10px] text-slate-500">Observability benchmark only · vendor phones use the API speech provider</p>
-              )}
               {i === 1 && (
                 <>
                   <button disabled={busy !== null} onClick={playSample} className="mt-2 flex w-full items-center justify-center gap-1 rounded-lg bg-paytm-navy px-2 py-1 text-[11px] font-bold text-white disabled:opacity-50">
-                    <Play className="h-3 w-3" /> {busy === "tts" ? "Speaking…" : "Play Hindi readback"}
+                    <Play className="h-3 w-3" /> {busy === "tts" ? "Speaking…" : "Play"}
                   </button>
                   {ttsInfo && <p className="mt-1 text-[10px] text-slate-500">{ttsInfo}</p>}
                 </>
               )}
               {i === 2 && (
                 <p className="mt-2 text-[10px] text-slate-500">
-                  Trained here on {data.training.train_examples?.toLocaleString()} evenings · top-card accuracy{" "}
-                  {data.training.test_agreement_pct?.top_card}%
+                  {data.training.test_agreement_pct?.top_card}% accurate
                 </p>
               )}
             </div>
@@ -137,7 +129,7 @@ export function AIInsightsPanel() {
 
       {/* Training data preview */}
       <div className="mt-4">
-        <p className="text-[11px] font-bold uppercase text-slate-500">Training data sample: simulated vendor evenings and their labels</p>
+        <p className="text-[11px] font-bold uppercase text-slate-500">Training sample</p>
         <div className="mt-1 overflow-x-auto">
           <table className="w-full text-[11px]">
             <thead>
@@ -170,10 +162,8 @@ export function AIInsightsPanel() {
       <div className="mt-4 rounded-xl bg-slate-50 p-3 ring-1 ring-slate-200">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <p className="text-xs font-extrabold text-paytm-navy">Learning loop: every close teaches the speech model</p>
-            <p className="text-[10px] text-slate-500">
-              Item and supplier words from confirmed closes (never amounts, never names) become a hint for on-device Whisper.
-            </p>
+            <p className="text-xs font-extrabold text-paytm-navy">Learning loop</p>
+            <p className="text-[10px] text-slate-500">Learns item words. Never amounts or names.</p>
           </div>
           <button
             disabled={busy !== null}
@@ -210,7 +200,7 @@ export function AIInsightsPanel() {
 
         {loop.by_day.length > 0 && (
           <div className="mt-2">
-            <p className="text-[10px] font-bold uppercase text-slate-500">Closes per day (bar) · correction rate</p>
+            <p className="text-[10px] font-bold uppercase text-slate-500">Closes per day · corrections</p>
             <div className="mt-1 flex items-end gap-1.5">
               {loop.by_day.map((d: any) => (
                 <div key={d.day} className="flex flex-col items-center">
@@ -223,21 +213,22 @@ export function AIInsightsPanel() {
           </div>
         )}
 
-        <p className="mt-2 text-[10px] text-slate-500">
-          Current hint: <span className="font-mono text-slate-700">{loop.current_hint}</span>
-        </p>
+        <details className="mt-2 text-[10px] text-slate-500">
+          <summary className="cursor-pointer">Current hint</summary>
+          <span className="font-mono text-slate-700">{loop.current_hint}</span>
+        </details>
 
         <button
           disabled={busy !== null}
           onClick={runReplay}
           className="mt-2 flex items-center gap-1 rounded-lg bg-paytm-navy px-3 py-1.5 text-[11px] font-bold text-white disabled:opacity-50"
         >
-          <RefreshCw className={`h-3 w-3 ${busy === "replay" ? "animate-spin" : ""}`} /> Replay test: base vs learned vocabulary
+          <RefreshCw className={`h-3 w-3 ${busy === "replay" ? "animate-spin" : ""}`} /> Run replay test
         </button>
         {replay && (
           <div className="mt-2 space-y-1.5">
             <p className="text-[10px] text-slate-500">
-              Piper speaks a held-out close; Whisper transcribes it twice. Reference: <span className="font-mono">{replay.reference}</span>
+              Said: <span className="font-mono">{replay.reference}</span>
             </p>
             {replay.runs.map((r: any) => (
               <div key={r.label} className="rounded-lg bg-white p-2 text-[11px]">

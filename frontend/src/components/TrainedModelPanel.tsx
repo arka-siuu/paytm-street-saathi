@@ -37,15 +37,14 @@ export function TrainedModelPanel() {
     <div className="rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-200">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="flex items-center gap-1.5 text-sm font-extrabold text-paytm-navy">
-          <BrainCircuit className="h-4 w-4 text-paytm-cyan" /> Trained Model — {m.model}
+          <BrainCircuit className="h-4 w-4 text-paytm-cyan" /> {m.model}
         </h3>
         <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-bold text-emerald-900">
-          Runs on-device · no network · mode: {card.decision_mode}
+          on-device · {card.decision_mode}
         </span>
       </div>
       <p className="mt-1 text-[11px] text-slate-500">
-        {m.architecture}. Trained on {m.train_examples.toLocaleString()} simulated vendor evenings, tested on{" "}
-        {m.test_examples.toLocaleString()} unseen ones.
+        {m.train_examples.toLocaleString()} training · {m.test_examples.toLocaleString()} test
       </p>
       <div className="mt-3 grid grid-cols-2 gap-2 md:grid-cols-4">
         {stats.map(([k, v]) => (
@@ -57,7 +56,7 @@ export function TrainedModelPanel() {
       </div>
       <div className="mt-3 grid gap-4 md:grid-cols-2">
         <div className="space-y-1.5">
-          <p className="text-[11px] font-bold uppercase text-slate-500">Test accuracy vs. policy</p>
+          <p className="text-[11px] font-bold uppercase text-slate-500">Accuracy</p>
           {agree.map(([k, v]) => (
             <div key={k} className="flex items-center gap-2 text-[11px]">
               <span className="w-24 text-slate-600">{k}</span>
@@ -69,13 +68,12 @@ export function TrainedModelPanel() {
           ))}
         </div>
         <div>
-          <p className="text-[11px] font-bold uppercase text-slate-500">Training loss by epoch</p>
+          <p className="text-[11px] font-bold uppercase text-slate-500">Loss</p>
           <svg viewBox={`0 0 ${W} ${H}`} className="mt-1 h-16 w-full">
             <polyline points={pts} fill="none" stroke="#00BAF2" strokeWidth="2" />
           </svg>
           <p className="text-[10px] text-slate-500">
-            {curve.length} epochs · loss {losses[0]?.toFixed(4)} → {losses[losses.length - 1]?.toFixed(4)} · yes/no triggers are
-            always checked by the policy guard
+            {curve.length} epochs · loss {losses[0]?.toFixed(4)} → {losses[losses.length - 1]?.toFixed(4)}
           </p>
         </div>
       </div>

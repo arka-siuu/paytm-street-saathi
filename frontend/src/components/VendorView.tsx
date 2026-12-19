@@ -18,7 +18,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { api } from "../api";
-import { formatINR, playSoundboxChime, speakText } from "../speech";
+import { formatINR, playSoundboxChime, prefetchVoice, speakNatural } from "../speech";
 import { LANGS, T, langOf, localeOf, type Lang } from "../i18n";
 
 interface Props {
@@ -72,14 +72,26 @@ export const VendorView: React.FC<Props> = ({ vendorId, summary, clips, onRefres
   useEffect(() => {
     if (hasConsent) return;
     let live = true; // ignore a slower reply for a language the screen has already left
-    api.consentScript(lang).then((r) => live && setConsentScript(r.script_text)).catch(() => undefined);
+    api
+      .consentScript(lang)
+      .then((r) => {
+        if (!live) return;
+        setConsentScript(r.script_text);
+        prefetchVoice(r.script_text, lang);
+      })
+      .catch(() => undefined);
     return () => {
       live = false;
     };
   }, [hasConsent, lang]);
 
+  const nextStepText: string | undefined = latestClose?.next_step?.explanation_text;
+  useEffect(() => {
+    if (nextStepText) prefetchVoice(nextStepText, lang); // so Listen plays at once
+  }, [nextStepText, lang]);
+
   const say = (text?: string) => {
-    if (readAloud && text) speakText(text, lang);
+    if (readAloud && text) speakNatural(text, lang);
   };
 
   const afterClose = (res: any, transcript: string, followup: boolean) => {
@@ -276,7 +288,7 @@ export const VendorView: React.FC<Props> = ({ vendorId, summary, clips, onRefres
           <ShieldCheck className="mx-auto h-14 w-14 text-paytm-navy" />
           <h2 className="text-center text-2xl font-extrabold text-paytm-navy">{t.beforeStart}</h2>
           <p className="rounded-2xl bg-slate-50 p-4 text-base leading-relaxed text-slate-800">{consentScript}</p>
-          <button onClick={() => speakText(consentScript, lang)} className="flex items-center justify-center gap-2 rounded-2xl border-2 border-paytm-navy py-3 text-lg font-bold text-paytm-navy">
+          <button onClick={() => speakNatural(consentScript, lang)} className="flex items-center justify-center gap-2 rounded-2xl border-2 border-paytm-navy py-3 text-lg font-bold text-paytm-navy">
             <Volume2 className="h-6 w-6" /> {t.listen}
           </button>
           <button onClick={grantConsent} disabled={busy} className="flex items-center justify-center gap-2 rounded-2xl bg-emerald-600 py-4 text-xl font-extrabold text-white shadow">
@@ -428,7 +440,7 @@ export const VendorView: React.FC<Props> = ({ vendorId, summary, clips, onRefres
             <p className="text-sm font-bold text-paytm-cyan">{t.oneThing}</p>
             <p className="mt-1.5 text-lg font-semibold leading-relaxed">{nextStep.explanation_text}</p>
             <button
-              onClick={() => speakText(nextStep.explanation_text, lang)}
+              onClick={() => speakNatural(nextStep.explanation_text, lang)}
               className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl bg-paytm-cyan py-3 text-lg font-extrabold text-paytm-navy active:scale-95"
             >
               <Play className="h-5 w-5" /> {t.listen}
@@ -476,7 +488,7 @@ export const VendorView: React.FC<Props> = ({ vendorId, summary, clips, onRefres
         {history && (
           <div className="rounded-2xl bg-paytm-light p-4">
             <p className="text-lg font-semibold leading-relaxed text-slate-900">{history.answer_text}</p>
-            <button onClick={() => speakText(history.answer_text, lang)} className="mt-2 flex items-center gap-1.5 text-base font-bold text-paytm-navy">
+            <button onClick={() => speakNatural(history.answer_text, lang)} className="mt-2 flex items-center gap-1.5 text-base font-bold text-paytm-navy">
               <Volume2 className="h-5 w-5" /> {t.listen}
             </button>
           </div>

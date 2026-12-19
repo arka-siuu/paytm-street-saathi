@@ -14,15 +14,20 @@ import { TrainedModelPanel } from "./TrainedModelPanel";
 import { AIInsightsPanel } from "./AIInsightsPanel";
 import { ProviderHealthPanel } from "./ProviderHealthPanel";
 import { formatINR, playSoundboxChime } from "../speech";
+import { BusinessList, Overview, HowItHappened, ConsoleHeader } from "./OwnerDashboard";
 
 interface Props {
   vendorId: string;
   health: any;
   summary: any;
   onRefresh: () => void;
+  onSelectVendor?: (id: string) => void;
 }
 
-export const OperatorConsole: React.FC<Props> = ({ vendorId, health, summary, onRefresh }) => {
+type Tab = "overview" | "how" | "hood";
+
+export const OperatorConsole: React.FC<Props> = ({ vendorId, health, summary, onRefresh, onSelectVendor }) => {
+  const [tab, setTab] = useState<Tab>("overview");
   const [traces, setTraces] = useState<any[]>([]);
   const [selectedRunId, setSelectedRunId] = useState<string | null>(null);
   const [webhookAmt, setWebhookAmt] = useState("1150");
@@ -52,8 +57,8 @@ export const OperatorConsole: React.FC<Props> = ({ vendorId, health, summary, on
       await api.toggleAI(!aiEnabled);
       setNotice(
         !aiEnabled
-          ? "AI turned ON — Voice close pipeline restored."
-          : "AI turned OFF — Flip to Vendor Screen to see it visibly degrade into an empty manual form!",
+          ? "AI on."
+          : "AI off: the vendor now sees a manual form.",
       );
       onRefresh();
     } finally {
@@ -65,7 +70,7 @@ export const OperatorConsole: React.FC<Props> = ({ vendorId, health, summary, on
     setBusy(true);
     try {
       await api.updateProvider(llm, health?.system_settings?.stt_provider || "gemini");
-      setNotice(`LLM provider switched to '${llm}'.`);
+      setNotice(`Provider: ${llm}`);
       onRefresh();
     } finally {
       setBusy(false);
@@ -76,7 +81,7 @@ export const OperatorConsole: React.FC<Props> = ({ vendorId, health, summary, on
     setBusy(true);
     try {
       await api.resetDemo();
-      setNotice("Database reset to clean 4-persona 14-day seed (Ramesh Rs 1,150 settlement restored).");
+      setNotice("Demo reset.");
       onRefresh();
       loadTraces();
     } finally {
@@ -90,7 +95,7 @@ export const OperatorConsole: React.FC<Props> = ({ vendorId, health, summary, on
       const amt = Number(webhookAmt) || 1150;
       const res = await api.simulateWebhook(vendorId, amt, 29);
       playSoundboxChime(amt);
-      setNotice(`Mock Paytm Settlement Webhook fired: ${res.soundbox_event_id} (${formatINR(amt)}).`);
+      setNotice(`Paytm payment ${formatINR(amt)} sent (${res.soundbox_event_id}).`);
       onRefresh();
     } finally {
       setBusy(false);
@@ -98,12 +103,41 @@ export const OperatorConsole: React.FC<Props> = ({ vendorId, health, summary, on
   };
 
   return (
-    <div className="space-y-4 pb-10">
-      {notice && (
-        <div className="rounded-xl border border-sky-300 bg-sky-50 px-4 py-2.5 text-sm font-medium text-sky-900">
-          {notice}
+    <div className="flex gap-5 pb-10">
+      <BusinessList vendorId={vendorId} onSelect={onSelectVendor} refreshKey={health} />
+      <div className="min-w-0 flex-1 space-y-4">
+        <ConsoleHeader
+          summary={summary}
+          trace={activeTrace}
+          aiEnabled={aiEnabled}
+          busy={busy}
+          onToggleAI={handleToggleAI}
+          onReset={handleResetDemo}
+        />
+        <div className="flex gap-6 border-b border-slate-200 text-sm">
+          {([
+            ["overview", "Overview"],
+            ["how", "How it happened"],
+            ["hood", "Under the hood"],
+          ] as [Tab, string][]).map(([id, label]) => (
+            <button
+              key={id}
+              onClick={() => setTab(id)}
+              className={`-mb-px border-b-2 pb-2 font-semibold ${
+                tab === id ? "border-paytm-navy text-paytm-navy" : "border-transparent text-slate-500 hover:text-slate-800"
+              }`}
+            >
+              {label}
+            </button>
+          ))}
         </div>
-      )}
+        {notice && (
+          <div className="rounded-xl bg-paytm-light px-4 py-2 text-sm font-medium text-paytm-navy">{notice}</div>
+        )}
+        {tab === "overview" && <Overview summary={summary} trace={activeTrace} onOpenHow={() => setTab("how")} />}
+        {tab === "how" && <HowItHappened trace={activeTrace} summary={summary} full />}
+        {tab === "hood" && (
+    <div className="space-y-4">
 
       {/* Top Row: AI-OFF SWITCH (Wow #4) + Cost Meter + Resilience Controls */}
       <div className="grid gap-4 md:grid-cols-3">
@@ -115,7 +149,7 @@ export const OperatorConsole: React.FC<Props> = ({ vendorId, health, summary, on
         >
           <div className="flex items-center justify-between">
             <span className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-slate-700">
-              <Power className="h-4 w-4" /> AI-Necessity Switch
+              <Power className="h-4 w-4" /> AI switch
             </span>
             <span
               className={`rounded-full px-2.5 py-0.5 text-xs font-extrabold ${
@@ -125,9 +159,7 @@ export const OperatorConsole: React.FC<Props> = ({ vendorId, health, summary, on
               {aiEnabled ? "AI ON" : "AI OFF"}
             </span>
           </div>
-          <p className="mt-2 text-xs text-slate-600">
-            Turn OFF to prove the product breaks without AI (Vendor Screen degrades to an empty manual form).
-          </p>
+          <p className="mt-2 text-xs text-slate-600">Off = vendor gets a manual form.</p>
           <button
             onClick={handleToggleAI}
             disabled={busy}
@@ -135,21 +167,21 @@ export const OperatorConsole: React.FC<Props> = ({ vendorId, health, summary, on
               aiEnabled ? "bg-red-600 hover:bg-red-700" : "bg-emerald-600 hover:bg-emerald-700"
             }`}
           >
-            {aiEnabled ? "Turn AI OFF (Break Product)" : "Restore AI ON"}
+            {aiEnabled ? "Turn AI off" : "Turn AI on"}
           </button>
         </div>
 
         {/* COST-PER-CLOSE METER & BUDGET GUARD */}
         <div className="rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-200">
           <div className="flex items-center gap-1.5 text-xs font-extrabold uppercase text-slate-700">
-            <DollarSign className="h-4 w-4 text-paytm-navy" /> Cost-Per-Close & Budget Cap
+            <DollarSign className="h-4 w-4 text-paytm-navy" /> Cost per close
           </div>
           <div className="mt-2 flex items-baseline justify-between">
             <div>
               <p className="text-2xl font-extrabold text-paytm-navy">
                 ₹{(budget?.avg_cost_per_close_inr ?? 0).toFixed(4)}
               </p>
-              <p className="text-[11px] text-slate-500">Measured avg / close</p>
+              <p className="text-[11px] text-slate-500">average</p>
             </div>
             <div className="text-right">
               <p className="text-sm font-bold text-slate-800">
@@ -172,7 +204,7 @@ export const OperatorConsole: React.FC<Props> = ({ vendorId, health, summary, on
 
         {/* RESILIENCE CONTROLS: Provider Fallback + Webhook + One-Click Reset */}
         <div className="rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-200">
-          <p className="text-xs font-extrabold uppercase text-slate-700">Demo Resilience & Adapters</p>
+          <p className="text-xs font-extrabold uppercase text-slate-700">Providers and demo</p>
           <div className="mt-2 flex flex-wrap gap-1.5">
             {["gemini", "openrouter", "ollama", "fallback_local", "cached_replay"].map((p) => (
               <button
@@ -200,7 +232,7 @@ export const OperatorConsole: React.FC<Props> = ({ vendorId, health, summary, on
               disabled={busy}
               className="flex flex-1 items-center justify-center gap-1 rounded-lg bg-paytm-light px-2 py-1 text-xs font-bold text-paytm-navy"
             >
-              <Volume2 className="h-3.5 w-3.5" /> Mock Settlement
+              <Volume2 className="h-3.5 w-3.5" /> Paytm payment
             </button>
           </div>
           <button
@@ -208,7 +240,7 @@ export const OperatorConsole: React.FC<Props> = ({ vendorId, health, summary, on
             disabled={busy}
             className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-lg border border-slate-300 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50"
           >
-            <RefreshCw className="h-3.5 w-3.5" /> Reset Demo Seed State
+            <RefreshCw className="h-3.5 w-3.5" /> Reset demo
           </button>
         </div>
       </div>
@@ -222,7 +254,7 @@ export const OperatorConsole: React.FC<Props> = ({ vendorId, health, summary, on
         <div className="rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-200">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="flex items-center gap-1.5 text-sm font-extrabold text-paytm-navy">
-              <Cpu className="h-4 w-4 text-paytm-cyan" /> Decision Brain — Live Typed Policy Scores
+              <Cpu className="h-4 w-4 text-paytm-cyan" /> Card order
             </h3>
             <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold">
               <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-emerald-900">
@@ -240,7 +272,7 @@ export const OperatorConsole: React.FC<Props> = ({ vendorId, health, summary, on
           <div className="mt-3 grid gap-4 md:grid-cols-2">
             {/* Bar chart of scores per card */}
             <div className="space-y-2">
-              <p className="text-[11px] font-bold uppercase text-slate-500">Vendor Card Priority Scores</p>
+              <p className="text-[11px] font-bold uppercase text-slate-500">Scores</p>
               {Object.entries(summary.decision.card_scores || {}).map(([card, score]: any) => {
                 const isTop = card === summary.decision.emphasized_card;
                 return (
@@ -264,10 +296,7 @@ export const OperatorConsole: React.FC<Props> = ({ vendorId, health, summary, on
 
             {/* Inputs & Rationale Factors */}
             <div className="rounded-xl bg-slate-50 p-3 text-xs">
-              <p className="text-[11px] font-bold uppercase text-slate-500">Inputs & Factor Contributions</p>
-              <p className="mt-1 font-mono text-[10px] text-slate-600">
-                {JSON.stringify(summary.decision_inputs)}
-              </p>
+              <p className="text-[11px] font-bold uppercase text-slate-500">Why</p>
               <ul className="mt-2 space-y-1 text-[11px] text-slate-700">
                 {(summary.decision.rationale_factors || []).map((f: any, idx: number) => (
                   <li key={idx}>
@@ -286,7 +315,7 @@ export const OperatorConsole: React.FC<Props> = ({ vendorId, health, summary, on
         <div className="rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-200">
           <div className="flex items-center justify-between">
             <h3 className="flex items-center gap-1.5 text-sm font-extrabold text-slate-800">
-              <Activity className="h-4 w-4 text-paytm-navy" /> Append-Only Runs
+              <Activity className="h-4 w-4 text-paytm-navy" /> Runs
             </h3>
             <button onClick={loadTraces} className="text-xs font-bold text-paytm-navy underline">
               Refresh
@@ -328,10 +357,10 @@ export const OperatorConsole: React.FC<Props> = ({ vendorId, health, summary, on
         {/* Step-by-step AI vs Code Split Inspector */}
         <div className="rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-200 lg:col-span-2">
           <h3 className="flex items-center gap-1.5 text-sm font-extrabold text-slate-800">
-            <Cpu className="h-4 w-4 text-paytm-navy" /> Execution Trace: AI vs Deterministic Code Split
+            <Cpu className="h-4 w-4 text-paytm-navy" /> Steps
           </h3>
           {!activeTrace ? (
-            <p className="mt-4 text-xs text-slate-500">Record a close to inspect the live trace.</p>
+            <p className="mt-4 text-xs text-slate-500">No close yet.</p>
           ) : (
             <div className="mt-3 space-y-3">
               {activeTrace.steps.map((s: any) => {
@@ -349,7 +378,7 @@ export const OperatorConsole: React.FC<Props> = ({ vendorId, health, summary, on
                             isAI ? "bg-purple-100 text-purple-800" : "bg-sky-100 text-sky-900"
                           }`}
                         >
-                          {isAI ? "AI (Probabilistic)" : "CODE (Deterministic)"}
+                          {isAI ? "AI" : "Code"}
                         </span>
                       </div>
                       <div className="flex items-center gap-2">
@@ -381,15 +410,21 @@ export const OperatorConsole: React.FC<Props> = ({ vendorId, health, summary, on
                       {s.approved_by ? ` · approved_by=${s.approved_by}` : ""}
                     </p>
 
-                    <pre className="mt-2 max-h-48 overflow-auto rounded-lg bg-slate-900 p-2.5 font-mono text-[11px] text-emerald-300">
-                      {JSON.stringify(s.output, null, 2)}
-                    </pre>
+                    <details className="mt-2">
+                      <summary className="cursor-pointer text-[11px] font-bold text-slate-500">Output</summary>
+                      <pre className="mt-1 max-h-48 overflow-auto rounded-lg bg-slate-900 p-2.5 font-mono text-[11px] text-emerald-300">
+                        {JSON.stringify(s.output, null, 2)}
+                      </pre>
+                    </details>
                   </div>
                 );
               })}
             </div>
           )}
         </div>
+      </div>
+    </div>
+        )}
       </div>
     </div>
   );

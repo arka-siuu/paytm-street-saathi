@@ -3,6 +3,9 @@ import { AlertTriangle, CheckCircle2, Clock, KeyRound, ShieldAlert, XCircle } fr
 import { api } from "../api";
 import { formatINR } from "../speech";
 
+const CARD = "rounded-2xl border border-slate-200 bg-white p-5";
+const LABEL = "block text-[11px] font-semibold uppercase tracking-wide text-slate-400";
+
 interface Props {
   vendorId: string;
   counterparties: any[];
@@ -79,16 +82,18 @@ export const PaymentsView: React.FC<Props> = ({ vendorId, counterparties, onRefr
 
   return (
     <div className="grid gap-5 pb-10 lg:grid-cols-2">
-      {/* Create Supplier Payment Proposal */}
-      <div className="space-y-4">
-        <div className="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-slate-200">
-          <h3 className="text-base font-extrabold text-paytm-navy">Supplier Payment Proposal (Simulated)</h3>
-          <p className="mt-1 text-xs text-slate-600">
-            Every proposal carries a unique idempotency key, a 10-minute expiry, NPCI fee transparency, and anomaly holds. Ends at a simulated UPI PIN handoff — <b>no money ever moves</b>.
-          </p>
+      <div className="space-y-5">
+        {/* New proposal */}
+        <div className={CARD}>
+          <div className="flex items-center justify-between">
+            <p className={LABEL}>Pay supplier</p>
+            <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-700">
+              Simulated · no money moves
+            </span>
+          </div>
 
           {errorMsg && (
-            <div className="mt-3 flex items-start gap-2 rounded-xl border border-red-300 bg-red-50 p-3 text-xs text-red-800">
+            <div className="mt-3 flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-700">
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
               <span>{errorMsg}</span>
             </div>
@@ -96,106 +101,108 @@ export const PaymentsView: React.FC<Props> = ({ vendorId, counterparties, onRefr
 
           <div className="mt-4 space-y-3">
             <div>
-              <label className="block text-xs font-bold text-slate-700">Payee Name (Verified Suppliers)</label>
+              <label className={LABEL}>Payee</label>
               <input
                 type="text"
                 value={payeeName}
                 onChange={(e) => setPayeeName(e.target.value)}
-                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
               />
             </div>
             <div>
-              <label className="block text-xs font-bold text-slate-700">Amount (₹)</label>
+              <label className={LABEL}>Amount (₹)</label>
               <input
                 type="number"
                 value={amount}
                 onChange={(e) => setAmount(e.target.value)}
-                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
               />
             </div>
             <button
               onClick={() => handlePropose()}
               disabled={busy}
-              className="w-full rounded-xl bg-paytm-navy py-2.5 text-sm font-bold text-white shadow hover:bg-blue-900"
+              className="w-full rounded-xl bg-paytm-navy py-2.5 text-sm font-semibold text-white hover:bg-blue-900"
             >
-              Create Expiring Payment Proposal
+              Create proposal
             </button>
           </div>
 
-          {/* Quick Demo Buttons for Anomaly Holds */}
-          <div className="mt-4 border-t border-slate-200 pt-3">
-            <p className="text-[11px] font-bold uppercase text-slate-500">Test Fraud & Anomaly Holds</p>
+          <div className="mt-5 border-t border-slate-100 pt-4">
+            <p className={LABEL}>Test holds</p>
             <div className="mt-2 flex flex-wrap gap-2">
               <button
                 onClick={() => handlePropose(counterparties[0]?.name || "Balaji Gas", 2500)}
                 disabled={busy}
-                className="rounded-lg border border-amber-400 bg-amber-50 px-2.5 py-1.5 text-xs font-bold text-amber-900"
+                className="rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-amber-700 hover:bg-amber-50"
               >
-                Test High-Amount Spike (₹2,500)
+                Spike ₹2,500
               </button>
               <button
                 onClick={() => handlePropose("Unknown Stranger VPA", 500)}
                 disabled={busy}
-                className="rounded-lg border border-red-300 bg-red-50 px-2.5 py-1.5 text-xs font-bold text-red-800"
+                className="rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-red-600 hover:bg-red-50"
               >
-                Test Unverified New Payee
+                New payee
               </button>
             </div>
           </div>
         </div>
 
-        {/* Simulated UPI PIN Handoff Modal/Card */}
+        {/* UPI PIN handoff */}
         {pinModal && (
-          <div className="rounded-2xl border-2 border-paytm-cyan bg-paytm-navy p-5 text-white shadow-xl">
-            <div className="flex items-center gap-2 text-paytm-cyan">
-              <KeyRound className="h-6 w-6" />
-              <h4 className="text-base font-extrabold">SIMULATED UPI PIN HANDOFF</h4>
+          <div className="rounded-2xl border-2 border-paytm-cyan bg-white p-5">
+            <div className="flex items-center gap-2 text-paytm-navy">
+              <KeyRound className="h-5 w-5" />
+              <p className="text-sm font-bold">UPI PIN step (simulated)</p>
             </div>
-            <p className="mt-2 text-sm text-blue-100">{pinModal.pin_handoff_message}</p>
-            <div className="mt-3 rounded-xl bg-white/10 p-3 text-xs">
-              <p>Payee: <b>{pinModal.payee_name}</b> ({pinModal.verified_vpa})</p>
-              <p>Amount: <b>{formatINR(pinModal.amount_inr)}</b> · Vendor Fee: <b>₹0</b></p>
-              <p>Money Moved: <b className="text-emerald-300">FALSE (Simulated Demo Only)</b></p>
+            <p className="mt-3 text-3xl font-bold text-paytm-navy">{formatINR(pinModal.amount_inr)}</p>
+            <p className="mt-1 text-xs text-slate-500">
+              {pinModal.payee_name} · {pinModal.verified_vpa}
+            </p>
+            <p className="mt-2 text-xs text-slate-500">{pinModal.pin_handoff_message}</p>
+            <div className="mt-3 flex flex-wrap gap-2 text-[10px] font-semibold">
+              <span className="rounded-full bg-slate-100 px-2 py-0.5 text-slate-600">Vendor fee ₹0</span>
+              <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-emerald-700">Money moved: no</span>
             </div>
           </div>
         )}
       </div>
 
-      {/* Proposal List */}
-      <div className="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-slate-200">
-        <h3 className="text-base font-extrabold text-slate-800">Payment Proposals & Audit State</h3>
+      {/* Proposals */}
+      <div className={CARD}>
+        <p className={LABEL}>Proposals</p>
         <div className="mt-3 space-y-3">
-          {proposals.length === 0 && (
-            <p className="text-xs text-slate-500">No proposals yet. Create one on the left (e.g. "Pay gas supplier ₹400").</p>
-          )}
+          {proposals.length === 0 && <p className="text-xs text-slate-400">None yet</p>}
           {proposals.map((p) => (
-            <div key={p.id} className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs">
+            <div key={p.id} className="rounded-xl border border-slate-100 p-4 text-xs">
               <div className="flex items-center justify-between gap-2">
                 <div>
-                  <span className="text-sm font-extrabold text-slate-900">{p.payee_name}</span>
-                  <span className="ml-2 font-mono text-slate-500">{p.verified_vpa}</span>
+                  <span className="text-sm font-bold text-slate-900">{p.payee_name}</span>
+                  <span className="block text-[11px] text-slate-400">{p.verified_vpa}</span>
                 </div>
-                <span className="text-base font-extrabold text-paytm-navy">{formatINR(p.amount_inr)}</span>
+                <span className="text-xl font-bold text-paytm-navy">{formatINR(p.amount_inr)}</span>
               </div>
 
-              <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[11px] text-slate-600">
+              <div className="mt-2 flex flex-wrap items-center gap-3 text-[11px] text-slate-400">
                 <span className="flex items-center gap-1">
-                  <Clock className="h-3 w-3" /> Expires: {new Date(p.expires_at).toLocaleTimeString()}
+                  <Clock className="h-3 w-3" /> {new Date(p.expires_at).toLocaleTimeString()}
                 </span>
-                <span>· Fee: ₹{p.fee_inr} ({p.fee_bearer})</span>
+                <span>
+                  Fee ₹{p.fee_inr} · {p.fee_bearer}
+                </span>
               </div>
 
               {p.anomaly_flags?.length > 0 && (
-                <div className="mt-2 flex items-start gap-1.5 rounded-lg bg-amber-100 p-2 text-amber-950">
-                  <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
-                  <div>
-                    <b>Anomaly Hold:</b> {p.anomaly_flags.join("; ")}
-                  </div>
+                <div className="mt-2 flex items-start gap-1.5 rounded-lg bg-amber-50 p-2 text-amber-800">
+                  <ShieldAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                  <span>
+                    <b>Hold:</b> {p.anomaly_flags.join("; ")}
+                  </span>
                 </div>
               )}
 
               <div className="mt-3 flex items-center justify-between gap-2">
-                <span className="rounded bg-slate-200 px-2 py-0.5 font-mono text-[10px] font-bold uppercase text-slate-800">
+                <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-600">
                   {p.state}
                 </span>
                 <div className="flex gap-2">
@@ -204,14 +211,14 @@ export const PaymentsView: React.FC<Props> = ({ vendorId, counterparties, onRefr
                       <button
                         onClick={() => handleApprove(p, false)}
                         disabled={busy}
-                        className="flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 font-bold text-white"
+                        className="flex items-center gap-1 rounded-lg bg-paytm-navy px-3 py-1.5 font-semibold text-white hover:bg-blue-900"
                       >
-                        <CheckCircle2 className="h-3.5 w-3.5" /> Approve (PIN Handoff)
+                        <CheckCircle2 className="h-3.5 w-3.5" /> Approve
                       </button>
                       <button
                         onClick={() => handleCancel(p.id)}
                         disabled={busy}
-                        className="flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-bold text-slate-700"
+                        className="flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 font-semibold text-slate-600"
                       >
                         <XCircle className="h-3.5 w-3.5" /> Cancel
                       </button>
@@ -221,9 +228,9 @@ export const PaymentsView: React.FC<Props> = ({ vendorId, counterparties, onRefr
                     <button
                       onClick={() => handleApprove(p, false)}
                       disabled={busy}
-                      className="rounded-lg border border-red-300 bg-red-50 px-2.5 py-1 text-[11px] font-bold text-red-700"
+                      className="rounded-lg border border-slate-200 px-2.5 py-1 text-[11px] font-semibold text-red-600 hover:bg-red-50"
                     >
-                      Test Single-Use Replay (Will Reject)
+                      Test replay
                     </button>
                   )}
                 </div>

@@ -41,7 +41,7 @@ export const ProviderHealthPanel: React.FC<{ health: any }> = ({ health }) => {
     <div className="rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-200">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-1.5 text-xs font-extrabold uppercase text-slate-700">
-          <HeartPulse className="h-4 w-4 text-paytm-navy" /> Model Uptime
+          <HeartPulse className="h-4 w-4 text-paytm-navy" /> Uptime
         </div>
         <button
           onClick={runProbe}
@@ -52,8 +52,7 @@ export const ProviderHealthPanel: React.FC<{ health: any }> = ({ health }) => {
         </button>
       </div>
       <p className="mt-1 text-[11px] text-slate-500">
-        Server up {uptimeMin} min · live backend:{" "}
-        <span className="font-bold text-slate-700">{live || "none (offline parser)"}</span>
+        Up {uptimeMin} min · <span className="font-bold text-slate-700">{live || "offline"}</span>
       </p>
 
       <div className="mt-2 space-y-2">

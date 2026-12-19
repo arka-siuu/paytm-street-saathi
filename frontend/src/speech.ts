@@ -21,6 +21,46 @@ export function speakText(text: string, lang = "hi"): void {
   }
 }
 
+// Natural voice from the API (Gemini TTS), fetched once per sentence and reused; browser voice if it fails.
+const voiceCache = new Map<string, Promise<string | null>>();
+let current: HTMLAudioElement | null = null;
+
+function fetchVoice(text: string, lang: string): Promise<string | null> {
+  const key = `${lang}|${text}`;
+  let p = voiceCache.get(key);
+  if (!p) {
+    p = fetch("/api/speak", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text, language: lang }),
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => (j ? `data:${j.mime_type};base64,${j.audio_base64}` : null))
+      .catch(() => null);
+    p.then((url) => {
+      if (!url) voiceCache.delete(key); // retry next time instead of caching a failure
+    });
+    voiceCache.set(key, p);
+  }
+  return p;
+}
+
+/** Start generating the voice in the background so Listen plays instantly. */
+export function prefetchVoice(text: string, lang = "hi"): void {
+  if (text) void fetchVoice(text, lang);
+}
+
+/** Speak in the natural API voice; falls back to the browser voice. */
+export async function speakNatural(text: string, lang = "hi"): Promise<void> {
+  if (!text) return;
+  current?.pause();
+  window.speechSynthesis?.cancel();
+  const url = await fetchVoice(text, lang);
+  if (!url) return speakText(text, lang);
+  current = new Audio(url);
+  current.play().catch(() => speakText(text, lang));
+}
+
 export function playSoundboxChime(amountInr: number): void {
   // Web Audio pleasant UPI chime + Hindi Soundbox announcement
   try {
