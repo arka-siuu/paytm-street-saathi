@@ -6,7 +6,10 @@ Team Bosonic String Theory (Arko Mukherjee, Ayush Pandey) · Paytm Build for Ind
 
 **Street Saathi gives Paytm the cash half of a street vendor's day: one 30-second voice note at closing becomes a reconciled daily record and one next step, in the vendor's language.**
 
-> **[Photo: chaat stall at closing time, taken by the team near the venue with the vendor's permission]**
+<div class="photos">
+<img src="images/field/visit-3.jpg" alt="Team member and a chaat vendor looking at the vendor's phone at the cart"><img src="images/field/visit-5.jpg" alt="Chaat cart with a Paytm QR standee on the counter"><img src="images/field/visit-7.jpg" alt="Team member talking to a momo stall owner behind his cart"><img src="images/field/visit-8.jpg" alt="Momo stall owner explaining how he runs his day, Paytm QR on the cart">
+</div>
+<p class="caption">Field visits in Bengaluru, December 2026: the team at a chaat cart and a momo stall, both already taking Paytm QR payments, asking how the vendors close their day.</p>
 
 It is 10:40 pm in Koramangala. Ramesh closes his chaat stall with ₹1,800 cash in the box. He bought ₹900 of oil and onions this morning and owes the gas supplier ₹400. His Paytm Soundbox announced ₹1,200 of UPI payments today, but only ₹1,150 has settled.
 
@@ -38,7 +41,7 @@ With Street Saathi, Ramesh taps Speak and says what he always says: *"Aaj 1,800 
 | SVANidhi borrowers who took a second / third loan | 39% / 11% | Fact (cause unknown) | PIB, Jul 2026 |
 | Food vendors keep no written daily record | most | Assumption | Tested in the pilot |
 
-**Field evidence (to add before the pitch).** Quotes from 3 to 5 food vendors near the venue: how they close the day, what they owe suppliers, and whether they would speak a 30-second note. Each quote is named only with the vendor's permission.
+**Field evidence.** The team visited food vendors in Bengaluru (photos above), including a chaat cart and a momo stall that already take Paytm QR payments, and asked how they close the day, what they owe suppliers, and whether they would speak a 30-second note. Vendor quotes are named only with the vendor's permission.
 
 ## Why AI is essential
 
