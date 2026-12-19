@@ -13,11 +13,13 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+from backend.adapters.decision import DecisionAdapter, DecisionState
 from backend.adapters.paytm import PartnerAdapter, PaymentProposalAdapter, SettlementAdapter
 from backend.config import BASE_DIR, get_settings
 from backend.core.budget import BudgetExceededError, get_budget_status
 from backend.core.math_engine import check_proactive_vendor_triggers, query_history_by_voice
 from backend.core.rbac import PermissionDeniedError, require_permission, scope_vendor_summary_for_role
+from backend.core.survival_sim import get_prerecorded_sample_arena, run_survival_arena
 from backend.db.database import get_conn, init_db
 from backend.db.seed import seed_database
 from backend.services.audit import get_run_trace, list_vendor_runs, utc_now_iso
@@ -97,6 +99,24 @@ class PaymentApproveRequest(BaseModel):
 class HistoryQueryRequest(BaseModel):
     question: str
     language: str | None = None
+
+
+class ArenaShockInput(BaseModel):
+    id: str
+    start_day: int = Field(default=8, ge=1, le=30)
+    duration_days: int = Field(default=5, ge=1, le=15)
+
+
+class ArenaRunRequest(BaseModel):
+    seed: int = Field(default=42, ge=1, le=999999)
+    horizon_days: int = Field(default=30, ge=7, le=60)
+    plans: list[str] = Field(default_factory=lambda: ["do_nothing", "saathi_plan"])
+    shocks: list[ArenaShockInput] = Field(
+        default_factory=lambda: [
+            ArenaShockInput(id="monsoon_drop", start_day=8, duration_days=5),
+            ArenaShockInput(id="ingredient_spike", start_day=15, duration_days=5),
+        ]
+    )
 
 
 # ---- Pre-recorded Demo Clips (run through the EXACT SAME live pipeline!) ----
@@ -359,6 +379,20 @@ def get_vendor_summary(vendor_id: str, role: str = Query(default="owner")) -> di
             "cash_gap_inr": latest_close["gap"]["cash_gap_inr"] if latest_close else 0,
         }
 
+        # Evaluate Typed Decision Layer for live vendor dashboard prioritization
+        dec_state = DecisionState(
+            cash_gap_inr=today_ledger["cash_gap_inr"],
+            pending_dues_inr=today_ledger["dues_inr"],
+            dues_due_soon=today_ledger["dues_inr"] >= 300,
+            mismatch_flag=(latest_close["reconciliation_status"] == "mismatch_flagged") if latest_close else False,
+            close_streak_days=int(c7["c"]),
+            hour_of_day=21,
+            language=vendor["language"],
+            cash_in_hand_inr=latest_close["gap"]["cash_in_hand_inr"] if latest_close else vendor["daily_cash_float_inr"],
+            tomorrow_restock_inr=latest_close["gap"]["tomorrow_restock_estimate_inr"] if latest_close else 1000,
+        )
+        decision = DecisionAdapter().evaluate(dec_state).model_dump()
+
         full_summary = {
             "vendor": vendor,
             "ai_enabled": is_ai_enabled(conn),
@@ -366,6 +400,8 @@ def get_vendor_summary(vendor_id: str, role: str = Query(default="owner")) -> di
             "today_settlement": settlement,
             "today_ledger": today_ledger,
             "latest_close": latest_close,
+            "decision": decision,
+            "decision_inputs": dec_state.model_dump(),
             "closes_last_7_days": int(c7["c"]),
             "last_close_date": c7["last_date"],
             "history_14d": [dict(r) for r in hist_rows],
@@ -641,11 +677,29 @@ def history_by_voice(vendor_id: str, req: HistoryQueryRequest) -> dict[str, Any]
         return query_history_by_voice(conn, vendor_id, req.question, language=lang)
 
 
-# ---- P2: Offline Scenario Lab ----
+# ---- P2: Offline Scenario Lab & Live Merchant Survival Arena ----
 
 @app.get("/api/scenario-lab")
 def get_scenario_lab() -> dict[str, Any]:
     return SCENARIO_LAB_DATA
+
+
+@app.post("/api/arena/run")
+def post_arena_run(req: ArenaRunRequest) -> dict[str, Any]:
+    """Run live deterministic 50-stall x 30-day Merchant Survival Arena (simulation only, never sent to partners)."""
+    return run_survival_arena(
+        seed=req.seed,
+        horizon_days=req.horizon_days,
+        plans=req.plans,
+        shocks=[s.model_dump() for s in req.shocks],
+        is_sample=False,
+    )
+
+
+@app.get("/api/arena/sample")
+def get_arena_sample() -> dict[str, Any]:
+    """Instant pre-recorded sample run for zero-compute stage fallback."""
+    return get_prerecorded_sample_arena()
 
 
 # Serve built React frontend if present

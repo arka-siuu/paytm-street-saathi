@@ -10,6 +10,7 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
+from backend.adapters.decision import DecisionAdapter, DecisionState
 from backend.adapters.language import (
     EXPLAIN_PROMPT_VERSION,
     PROMPT_VERSION,
@@ -315,6 +316,32 @@ def run_voice_close(
     )
     seq += 1
 
+    # 11b. Typed Decision Layer (Deterministic default, swappable behind DecisionAdapter)
+    c7_row = conn.execute(
+        "SELECT COUNT(DISTINCT entry_date) AS c FROM ledger_entries WHERE vendor_id = ? AND source = 'spoken' AND entry_date >= date('now', '-7 days')",
+        (vendor_id,),
+    ).fetchone()
+    dec_state = DecisionState(
+        cash_gap_inr=gap["cash_gap_inr"],
+        pending_dues_inr=pending_dues,
+        dues_due_soon=pending_dues >= 300,
+        mismatch_flag=(recon["status"] == "mismatch_flagged"),
+        close_streak_days=int(c7_row["c"]) if c7_row else 0,
+        hour_of_day=21,
+        language=lang,
+        cash_in_hand_inr=gap["cash_in_hand_inr"],
+        tomorrow_restock_inr=gap["tomorrow_restock_estimate_inr"],
+    )
+    decision_out = DecisionAdapter().evaluate(dec_state)
+    append_step(
+        conn, run_id, seq=seq, stage="decision_policy", tool=f"decision_adapter:{decision_out.source}",
+        input_payload=dec_state.model_dump(),
+        output_payload=decision_out.model_dump(),
+        model=decision_out.model_name,
+        validator_result="pass", guard_decision="allow", idempotency_key=idem_key,
+    )
+    seq += 1
+
     # 12. Persist voice_close, ledger_entries (keeping BOTH spoken & settlement on mismatch!), and triggers
     close_id = f"cls_{uuid.uuid4().hex[:12]}"
     latency_ms = int((time.perf_counter() - t_start) * 1000)
@@ -422,6 +449,7 @@ def run_voice_close(
         **_hydrate_close_row(row),
         "run_id": run_id,
         "triggers": triggers,
+        "decision": decision_out.model_dump(),
         "idempotent_replay": False,
     }
 
