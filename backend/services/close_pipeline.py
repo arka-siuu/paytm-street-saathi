@@ -15,6 +15,7 @@ from backend.adapters.decision import DecisionAdapter, DecisionState
 from backend.adapters.language import (
     EXPLAIN_PROMPT_VERSION,
     PROMPT_VERSION,
+    cash_check_question,
     extract_close_record,
     generate_validated_explanation,
     transcribe_audio_bytes,
@@ -22,7 +23,7 @@ from backend.adapters.language import (
 from backend.adapters.paytm import SettlementAdapter
 from backend.config import get_settings
 from backend.core.budget import check_budget_before_call
-from backend.core.math_engine import compute_cash_gap, compute_trailing_restock_estimate, evaluate_triggers
+from backend.core.math_engine import check_cash_count, compute_cash_gap, compute_trailing_restock_estimate, evaluate_triggers
 from backend.core.pii import mask_pii
 from backend.core.reconciliation import reconcile_digital_sales
 from backend.core.validators import ExtractionRecord, validate_explanation_numbers, validate_regulatory_wording
@@ -240,6 +241,29 @@ def run_voice_close(
     )
     pending_dues = sum(d.amount_inr for d in extraction.dues if d.amount_inr is not None and d.direction == "owe")
 
+    # 8b. Cash check (Code): compare the cash the vendor says is left with what the numbers say.
+    taken_home = extraction.cash_taken_home_inr or 0
+    expected_cash = max(0, int(vendor["daily_cash_float_inr"]) + cash_sales - purchases_total - taken_home)
+    cash_check = check_cash_count(expected_cash, extraction.cash_left_inr)
+    if cash_check and cash_check["status"] == "mismatch":
+        if not followup_answer and not extraction.needs_followup:
+            # Ask once where the difference went; the answer is re-extracted and re-checked.
+            extraction.needs_followup = True
+            extraction.followup_field = "cash_left"
+            extraction.followup_question = cash_check_question(cash_check, lang)
+            cash_check["status"] = "asked"
+        elif followup_answer:
+            cash_check["status"] = "unexplained"  # counted cash is still used as the truth
+    append_step(
+        conn, run_id, seq=seq, stage="cash_check", tool="deterministic_math_engine",
+        input_payload={"expected_cash_inr": expected_cash, "stated_cash_inr": extraction.cash_left_inr},
+        output_payload=cash_check or {"status": "not_stated", "expected_cash_inr": expected_cash},
+        validator_result="pass",
+        guard_decision="flag" if cash_check and cash_check["status"] != "matched" else "allow",
+        idempotency_key=idem_key,
+    )
+    seq += 1
+
     restock_info = compute_trailing_restock_estimate(conn, vendor_id, before_date=c_date, lookback_days=7)
     gap = compute_cash_gap(
         cash_sales_inr=cash_sales,
@@ -247,7 +271,19 @@ def run_voice_close(
         pending_dues_inr=pending_dues,
         daily_cash_float_inr=int(vendor["daily_cash_float_inr"]),
         tomorrow_restock_estimate_inr=restock_info["tomorrow_restock_estimate_inr"],
+        paytm_received_inr=recon["authoritative_digital_inr"] or 0,
+        counted_cash_inr=extraction.cash_left_inr,
     )
+    gap["cash_check"] = cash_check
+    gap["cash_taken_home_inr"] = taken_home
+    if extraction.cash_left_inr is None and taken_home:
+        # Estimated cash in hand must also leave out what went home.
+        gap = {**gap, **compute_cash_gap(
+            cash_sales_inr=cash_sales, purchases_total_inr=purchases_total + taken_home, pending_dues_inr=pending_dues,
+            daily_cash_float_inr=int(vendor["daily_cash_float_inr"]),
+            tomorrow_restock_estimate_inr=restock_info["tomorrow_restock_estimate_inr"],
+            paytm_received_inr=recon["authoritative_digital_inr"] or 0,
+        ), "purchases_total_inr": purchases_total}
     gap["restock_method"] = restock_info["method"]
     gap["restock_sample_days"] = restock_info["sample_days"]
     gap["authoritative_digital_inr"] = recon["authoritative_digital_inr"]
@@ -448,6 +484,10 @@ def run_voice_close(
 
     # Learning loop (opt-in from the Operator Console): learn item/supplier words, log corrections.
     learning.record_close(conn, vendor_id, extraction.model_dump(), followup_answer, stt_model_used, mask_res.masked_text)
+    if extraction.intent_item:
+        from backend.services import intents
+
+        intents.record_intent(conn, vendor_id, extraction.intent_item, mask_res.masked_text, lang, c_date, close_id)
 
     outcome = "asked" if extraction.needs_followup else "done"
     finish_run(conn, run_id, outcome=outcome, total_cost_inr=round(total_cost, 6), close_id=close_id)
@@ -486,6 +526,7 @@ def submit_manual_close(
         pending_dues_inr=pending_dues_inr,
         daily_cash_float_inr=int(vendor["daily_cash_float_inr"]),
         tomorrow_restock_estimate_inr=restock["tomorrow_restock_estimate_inr"],
+        paytm_received_inr=recon["authoritative_digital_inr"] or 0,
     )
     gap["authoritative_digital_inr"] = recon["authoritative_digital_inr"]
     gap["total_sales_inr"] = cash_sales_inr + recon["authoritative_digital_inr"]

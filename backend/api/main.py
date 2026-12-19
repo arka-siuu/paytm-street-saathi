@@ -24,6 +24,7 @@ from backend.core.survival_sim import get_prerecorded_sample_arena, run_survival
 from backend.db.database import get_conn, init_db
 from backend.db.seed import seed_database
 from backend.services import learning
+from backend.services import intents as intents_svc
 from backend.services.audit import get_run_trace, list_vendor_runs, utc_now_iso
 from backend.services.close_pipeline import ClosePipelineError, _hydrate_close_row, is_ai_enabled, run_voice_close, submit_manual_close
 from backend.services.consent import get_consent_script, grant_consent, has_active_consent, list_consents, revoke_consent
@@ -48,6 +49,9 @@ def _startup() -> None:
     decision_model.load()  # warm the trained model so the first close does not pay the load time
     with get_conn() as conn:
         learning.ensure_tables(conn)
+        from backend.services import intents
+
+        intents.ensure_tables(conn)
 
 
 # ---- Request Schemas ----
@@ -132,10 +136,26 @@ DEMO_CLIPS = [
     {
         "id": "clip_ramesh_headline",
         "vendor_id": "vendor_ramesh",
-        "label": "Ramesh (Hindi) — Headline Close + Rs 50 Mismatch + Cash Gap",
+        "label": "Ramesh (Hindi) — Headline Close + Rs 50 Paytm Mismatch",
         "language": "hi",
         "cached_scenario_key": "ramesh_headline",
         "transcript": "Aaj 1,800 cash aaya, 1,200 Paytm pe, tel aur pyaaz 900 ka liya, gas wale ko 400 dena baaki hai.",
+    },
+    {
+        "id": "clip_ramesh_cash_count",
+        "vendor_id": "vendor_ramesh",
+        "label": "Ramesh (Hindi) — Says cash left; Rs 200 off, so one question",
+        "language": "hi",
+        "cached_scenario_key": None,
+        "transcript": "Aaj 1,800 cash aaya, 1,200 Paytm pe, tel aur pyaaz 900 ka liya, gas wale ko 400 dena baaki hai, galle mein 1,000 bacha hai.",
+    },
+    {
+        "id": "clip_ramesh_intent",
+        "vendor_id": "vendor_ramesh",
+        "label": "Ramesh (Hindi) — Thinking of adding chhole kulche",
+        "language": "hi",
+        "cached_scenario_key": None,
+        "transcript": "Aaj 1,800 cash aaya, 1,200 Paytm pe, tel aur pyaaz 900 ka liya, gas wale ko 400 dena baaki hai. Main chhole kulche bhi shuru karne ka soch raha hoon.",
     },
     {
         "id": "clip_ramesh_injection",
@@ -319,6 +339,18 @@ def list_vendors() -> list[dict[str, Any]]:
         return out
 
 
+def _vendor_notifications(conn, vendor_id: str, latest_close: dict | None, triggers: list[dict]) -> list[dict[str, Any]]:
+    """The vendor's bell: intent follow-ups, then dues and a missed close, as data the phone renders in its language."""
+    out: list[dict[str, Any]] = list(intents_svc.due_followups(conn, vendor_id))
+    for d in (latest_close or {}).get("extraction", {}).get("dues", []) or []:
+        if d.get("direction") == "owe" and d.get("amount_inr"):
+            out.append({"id": f"due_{d['counterparty']}", "kind": "due", "counterparty": d["counterparty"], "amount_inr": d["amount_inr"]})
+    for t in triggers:
+        if t.get("rule_id") == "missed_close":
+            out.append({"id": "missed_close", "kind": "missed_close", "days": t["inputs"].get("days_missed")})
+    return out
+
+
 @app.get("/api/vendors/{vendor_id}/summary")
 def get_vendor_summary(vendor_id: str, role: str = Query(default="owner")) -> dict[str, Any]:
     with get_conn() as conn:
@@ -417,6 +449,8 @@ def get_vendor_summary(vendor_id: str, role: str = Query(default="owner")) -> di
             "counterparties": counterparties,
             "proactive_triggers": triggers,
             "recent_runs_count": runs_count,
+            "notifications": _vendor_notifications(conn, vendor_id, latest_close, triggers),
+            "open_intents": intents_svc.open_intents(conn, vendor_id),
         }
 
     try:
@@ -741,6 +775,26 @@ def speak(req: SpeakRequest) -> dict[str, Any]:
     except Exception:  # noqa: BLE001 - details are in the provider stats
         raise HTTPException(status_code=503, detail="Voice service unavailable")
     return {"audio_base64": base64.b64encode(wav).decode("ascii"), "mime_type": "audio/wav", "provider": "gemini_tts"}
+
+
+class IntentStatusRequest(BaseModel):
+    status: str = Field(..., pattern="^(dismissed|started|open)$")
+
+
+@app.post("/api/vendors/{vendor_id}/intents/{intent_id}")
+def update_intent(vendor_id: str, intent_id: str, req: IntentStatusRequest) -> dict[str, Any]:
+    with get_conn() as conn:
+        if not intents_svc.set_status(conn, vendor_id, intent_id, req.status):
+            raise HTTPException(status_code=404, detail="Intent not found")
+    return {"ok": True, "status": req.status}
+
+
+@app.post("/api/demo/intents/age")
+def demo_age_intents(vendor_id: str = Query(...), days: int = Query(3, ge=1, le=14)) -> dict[str, Any]:
+    """Demo control: move this vendor's open intents back in time so the follow-up shows now."""
+    with get_conn() as conn:
+        n = intents_svc.age_for_demo(conn, vendor_id, days)
+    return {"aged": n, "days": days}
 
 
 @app.get("/api/ops/models")

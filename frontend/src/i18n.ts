@@ -54,6 +54,25 @@ type Strings = {
   noMic: string;
   speakAgain: string;
   partnerOffer: string;
+  kept: string;
+  moneyWent: string;
+  takenHome: string;
+  cashMatched: (n: string) => string;
+  cashUnexplained: (n: string) => string;
+  countCash: string;
+  cashInBox: string;
+  notifications: string;
+  noNotifications: string;
+  youSaid: (date: string, quote: string) => string;
+  stallsNearby: string;
+  avgSales: string;
+  bestHours: string;
+  startCost: string;
+  sampleData: string;
+  notNow: string;
+  willTry: string;
+  dueNote: (who: string, amt: string) => string;
+  missedNote: (days: number) => string;
   noCloseYet: string;
 };
 
@@ -102,6 +121,25 @@ export const T: Record<Lang, Strings> = {
     noMic: "माइक नहीं मिला, लिखकर बताएँ",
     speakAgain: "फिर से बोलें",
     partnerOffer: "पार्टनर ऑफ़र देखें · फ़ैसला पार्टनर का",
+    kept: "बचा (मुनाफ़ा)",
+    moneyWent: "पैसा कहाँ गया",
+    takenHome: "घर",
+    cashMatched: (n) => `गल्ले में ${n} · हिसाब मिला`,
+    cashUnexplained: (n) => `${n} का हिसाब नहीं मिला`,
+    countCash: "गल्ला गिनें",
+    cashInBox: "गल्ले में कितने हैं?",
+    notifications: "सूचनाएँ",
+    noNotifications: "कोई नई सूचना नहीं",
+    youSaid: (d, q) => `${d} को आपने कहा था “${q}”`,
+    stallsNearby: "पास में बेचने वाले ठेले",
+    avgSales: "औसत बिक्री / दिन",
+    bestHours: "सबसे अच्छा समय",
+    startCost: "शुरू करने का अंदाज़न ख़र्च",
+    sampleData: "नमूना डेटा",
+    notNow: "अभी नहीं",
+    willTry: "कोशिश करूँगा",
+    dueNote: (w, a) => `${w} के ${a} बाकी`,
+    missedNote: (n) => `${n} दिन का हिसाब रह गया, अभी बताएँ?`,
     noCloseYet: "आज का हिसाब अभी बाकी है",
   },
   kn: {
@@ -148,6 +186,25 @@ export const T: Record<Lang, Strings> = {
     noMic: "ಮೈಕ್ ಸಿಗಲಿಲ್ಲ, ಟೈಪ್ ಮಾಡಿ",
     speakAgain: "ಮತ್ತೆ ಹೇಳಿ",
     partnerOffer: "ಪಾರ್ಟ್ನರ್ ಆಫರ್ ನೋಡಿ · ನಿರ್ಧಾರ ಪಾರ್ಟ್ನರ್‌ದು",
+    kept: "ಉಳಿದದ್ದು (ಲಾಭ)",
+    moneyWent: "ಹಣ ಎಲ್ಲಿ ಹೋಯಿತು",
+    takenHome: "ಮನೆಗೆ",
+    cashMatched: (n) => `ಗಲ್ಲೆಯಲ್ಲಿ ${n} · ಲೆಕ್ಕ ಸರಿ`,
+    cashUnexplained: (n) => `${n} ಲೆಕ್ಕ ಸಿಗಲಿಲ್ಲ`,
+    countCash: "ಗಲ್ಲೆ ಎಣಿಸಿ",
+    cashInBox: "ಗಲ್ಲೆಯಲ್ಲಿ ಎಷ್ಟಿದೆ?",
+    notifications: "ಅಧಿಸೂಚನೆಗಳು",
+    noNotifications: "ಹೊಸ ಅಧಿಸೂಚನೆ ಇಲ್ಲ",
+    youSaid: (d, q) => `${d} ರಂದು “${q}” ಅಂದಿದ್ರಿ`,
+    stallsNearby: "ಹತ್ತಿರ ಮಾರುವ ಅಂಗಡಿಗಳು",
+    avgSales: "ಸರಾಸರಿ ಮಾರಾಟ / ದಿನ",
+    bestHours: "ಉತ್ತಮ ಸಮಯ",
+    startCost: "ಶುರು ಮಾಡಲು ಅಂದಾಜು ಖರ್ಚು",
+    sampleData: "ಮಾದರಿ ಡೇಟಾ",
+    notNow: "ಈಗ ಬೇಡ",
+    willTry: "ಪ್ರಯತ್ನಿಸುತ್ತೇನೆ",
+    dueNote: (w, a) => `${w} ಗೆ ${a} ಬಾಕಿ`,
+    missedNote: (n) => `${n} ದಿನದ ಲೆಕ್ಕ ಬಾಕಿ ಇದೆ, ಈಗ ಹೇಳುತ್ತೀರಾ?`,
     noCloseYet: "ಇಂದಿನ ಲೆಕ್ಕ ಇನ್ನೂ ಬಾಕಿ ಇದೆ",
   },
   ta: {
@@ -194,6 +251,25 @@ export const T: Record<Lang, Strings> = {
     noMic: "மைக் கிடைக்கவில்லை, தட்டச்சு செய்யுங்கள்",
     speakAgain: "மீண்டும் சொல்லுங்கள்",
     partnerOffer: "பார்ட்னர் ஆஃபர் · முடிவு பார்ட்னருடையது",
+    kept: "மிச்சம் (லாபம்)",
+    moneyWent: "பணம் எங்கே போனது",
+    takenHome: "வீட்டுக்கு",
+    cashMatched: (n) => `கல்லாவில் ${n} · கணக்கு சரி`,
+    cashUnexplained: (n) => `${n} கணக்கு தெரியவில்லை`,
+    countCash: "கல்லா எண்ணுங்கள்",
+    cashInBox: "கல்லாவில் எவ்வளவு உள்ளது?",
+    notifications: "அறிவிப்புகள்",
+    noNotifications: "புதிய அறிவிப்பு இல்லை",
+    youSaid: (d, q) => `${d} அன்று “${q}” என்றீர்கள்`,
+    stallsNearby: "அருகில் விற்கும் கடைகள்",
+    avgSales: "சராசரி விற்பனை / நாள்",
+    bestHours: "சிறந்த நேரம்",
+    startCost: "தொடங்க தோராய செலவு",
+    sampleData: "மாதிரி தரவு",
+    notNow: "இப்போது வேண்டாம்",
+    willTry: "முயற்சிக்கிறேன்",
+    dueNote: (w, a) => `${w} க்கு ${a} பாக்கி`,
+    missedNote: (n) => `${n} நாள் கணக்கு விடுபட்டது, இப்போது சொல்கிறீர்களா?`,
     noCloseYet: "இன்றைய கணக்கு இன்னும் சொல்லவில்லை",
   },
   te: {
@@ -240,6 +316,25 @@ export const T: Record<Lang, Strings> = {
     noMic: "మైక్ దొరకలేదు, టైప్ చేయండి",
     speakAgain: "మళ్ళీ చెప్పండి",
     partnerOffer: "పార్ట్‌నర్ ఆఫర్ · నిర్ణయం పార్ట్‌నర్‌దే",
+    kept: "మిగిలింది (లాభం)",
+    moneyWent: "డబ్బు ఎక్కడికి వెళ్ళింది",
+    takenHome: "ఇంటికి",
+    cashMatched: (n) => `గల్లాలో ${n} · లెక్క సరిపోయింది`,
+    cashUnexplained: (n) => `${n} లెక్క తెలియలేదు`,
+    countCash: "గల్లా లెక్కించండి",
+    cashInBox: "గల్లాలో ఎంత ఉంది?",
+    notifications: "నోటిఫికేషన్లు",
+    noNotifications: "కొత్త నోటిఫికేషన్ లేదు",
+    youSaid: (d, q) => `${d}న మీరు “${q}” అన్నారు`,
+    stallsNearby: "దగ్గరలో అమ్మే బండ్లు",
+    avgSales: "సగటు అమ్మకం / రోజు",
+    bestHours: "మంచి సమయం",
+    startCost: "మొదలుపెట్టడానికి అంచనా ఖర్చు",
+    sampleData: "నమూనా డేటా",
+    notNow: "ఇప్పుడు కాదు",
+    willTry: "ప్రయత్నిస్తాను",
+    dueNote: (w, a) => `${w} కి ${a} బాకీ`,
+    missedNote: (n) => `${n} రోజుల లెక్క మిగిలింది, ఇప్పుడు చెబుతారా?`,
     noCloseYet: "ఈ రోజు లెక్క ఇంకా చెప్పలేదు",
   },
   en: {
@@ -286,6 +381,25 @@ export const T: Record<Lang, Strings> = {
     noMic: "No microphone, please type",
     speakAgain: "Speak again",
     partnerOffer: "Partner offer · partner decides",
+    kept: "Kept (profit)",
+    moneyWent: "Where the money went",
+    takenHome: "Home",
+    cashMatched: (n) => `${n} in the box · matches`,
+    cashUnexplained: (n) => `${n} not accounted for`,
+    countCash: "Count cash",
+    cashInBox: "How much is in the box?",
+    notifications: "Notifications",
+    noNotifications: "Nothing new",
+    youSaid: (d, q) => `On ${d} you said “${q}”`,
+    stallsNearby: "Stalls selling it nearby",
+    avgSales: "Avg sales / day",
+    bestHours: "Best hours",
+    startCost: "Estimated start cost",
+    sampleData: "sample data",
+    notNow: "Not now",
+    willTry: "I'll try it",
+    dueNote: (w, a) => `${a} due to ${w}`,
+    missedNote: (n) => `${n} days not recorded, tell me now?`,
     noCloseYet: "Today's close is still to do",
   },
 };

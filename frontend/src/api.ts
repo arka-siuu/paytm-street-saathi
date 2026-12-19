@@ -48,6 +48,10 @@ export const api = {
     request<any>("/api/settings/learning-loop?role=ops", { method: "POST", body: JSON.stringify({ enabled }) }),
   learningReplay: () => request<any>("/api/insights/learning/replay", { method: "POST" }),
   tts: (text: string) => request<any>("/api/tts", { method: "POST", body: JSON.stringify({ text }) }),
+  updateIntent: (vendorId: string, intentId: string, status: string) =>
+    request<any>(`/api/vendors/${vendorId}/intents/${intentId}`, { method: "POST", body: JSON.stringify({ status }) }),
+  ageIntents: (vendorId: string, days = 3) =>
+    request<any>(`/api/demo/intents/age?vendor_id=${vendorId}&days=${days}`, { method: "POST" }),
   probeProviders: () => request<any>("/api/ops/providers/probe?role=ops", { method: "POST" }),
 
   // Consent

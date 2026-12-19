@@ -45,17 +45,24 @@ def compute_cash_gap(
     pending_dues_inr: int,
     daily_cash_float_inr: int,
     tomorrow_restock_estimate_inr: int,
+    paytm_received_inr: int = 0,
+    counted_cash_inr: int | None = None,
 ) -> dict[str, Any]:
     """
-    100% deterministic cash-gap calculation.
-    cash_in_hand = max(0, daily_cash_float + cash_sales - today_purchases)
-    total_tomorrow_need = tomorrow_restock_estimate + pending_dues
-    cash_gap = max(0, total_tomorrow_need - cash_in_hand)
+    100% deterministic money check for tomorrow.
+    expected_cash   = daily_cash_float + cash_sales - today_purchases
+    cash_in_hand    = what the vendor counted, if they said it; otherwise expected_cash
+    money_available = cash_in_hand + today's Paytm receipts (usable for tomorrow's stock and dues)
+    total_needed    = tomorrow_restock_estimate + pending_dues
+    cash_gap        = max(0, total_needed - money_available)
     """
-    cash_in_hand = max(0, int(daily_cash_float_inr) + int(cash_sales_inr) - int(purchases_total_inr))
+    expected_cash = max(0, int(daily_cash_float_inr) + int(cash_sales_inr) - int(purchases_total_inr))
+    cash_in_hand = int(counted_cash_inr) if counted_cash_inr is not None else expected_cash
+    paytm = max(0, int(paytm_received_inr or 0))
+    money_available = cash_in_hand + paytm
     total_needed = int(tomorrow_restock_estimate_inr) + int(pending_dues_inr)
-    cash_gap = max(0, total_needed - cash_in_hand)
-    surplus = max(0, cash_in_hand - total_needed)
+    cash_gap = max(0, total_needed - money_available)
+    surplus = max(0, money_available - total_needed)
     suggested_set_aside = min(300, max(100, (surplus // 50) * 50)) if surplus >= 100 else 0
 
     if cash_gap > 0:
@@ -69,7 +76,11 @@ def compute_cash_gap(
         "daily_cash_float_inr": int(daily_cash_float_inr),
         "cash_sales_inr": int(cash_sales_inr),
         "purchases_total_inr": int(purchases_total_inr),
+        "expected_cash_inr": expected_cash,
         "cash_in_hand_inr": cash_in_hand,
+        "cash_source": "counted" if counted_cash_inr is not None else "estimated",
+        "paytm_received_inr": paytm,
+        "money_available_inr": money_available,
         "tomorrow_restock_estimate_inr": int(tomorrow_restock_estimate_inr),
         "pending_dues_inr": int(pending_dues_inr),
         "total_needed_inr": total_needed,
@@ -78,6 +89,21 @@ def compute_cash_gap(
         "suggested_set_aside_inr": suggested_set_aside,
         "next_step_type": next_step_type,
         "computed_by": "deterministic_code",
+    }
+
+
+def check_cash_count(expected_cash_inr: int, stated_cash_inr: int | None) -> dict[str, Any] | None:
+    """Compare the cash the vendor says is left with what the day's numbers say should be left."""
+    if stated_cash_inr is None:
+        return None
+    diff = int(stated_cash_inr) - int(expected_cash_inr)
+    tolerance = max(50, round(0.05 * max(expected_cash_inr, 1)))
+    return {
+        "expected_cash_inr": int(expected_cash_inr),
+        "stated_cash_inr": int(stated_cash_inr),
+        "difference_inr": diff,
+        "tolerance_inr": tolerance,
+        "status": "matched" if abs(diff) <= tolerance else "mismatch",
     }
 
 

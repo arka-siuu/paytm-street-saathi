@@ -48,11 +48,13 @@ def test_ramesh_headline_close_flags_mismatch_and_computes_cash_gap(seeded_db: P
         assert by_src["settlement"] == (1150, 1)
         assert by_src["spoken"] == (1200, 0)
 
-        # Cash gap math: float 300 + cash 1800 - purchases 900 = 1200 cash in hand;
-        # restock (~1350) + gas due (400) = ~1750 -> gap > 0!
+        # Money check: float 300 + cash 1800 - purchases 900 = 1200 cash in hand, plus Rs 1150 received on Paytm
+        # = 2350 available; restock (~1350) + gas due (400) = ~1750 needed -> covered, so the step is paying the due.
         assert result["gap"]["cash_in_hand_inr"] == 1200
-        assert result["gap"]["cash_gap_inr"] > 0
-        assert result["next_step"]["type"] == "cover_cash_gap"
+        assert result["gap"]["paytm_received_inr"] == 1150
+        assert result["gap"]["money_available_inr"] == 2350
+        assert result["gap"]["cash_gap_inr"] == 0
+        assert result["next_step"]["type"] == "pay_due"
         assert result["next_step"]["number_validator_passed"] is True
         assert result["next_step"]["wording_validator_passed"] is True
         assert result["next_step"]["unsupported_numbers"] == []

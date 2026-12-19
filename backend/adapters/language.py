@@ -180,6 +180,18 @@ def _extract_first_int(text: str) -> int | None:
     return int(matches[0].replace(",", ""))
 
 
+# "Thinking of adding X" in Hinglish, English, Devanagari, Kannada, Tamil and Telugu. Group = the item.
+_INTENT_RE = re.compile(
+    r"(?:main|mai|hum|i|naanu|nenu|naan)?\s*([\w\u0900-\u0D7F ]{3,40}?)\s+(?:bhi\s+)?(?:shuru|start|add|bana(?:na|ne)|bech(?:na|ne))\s*(?:kar(?:ne|na)\s*)?(?:ka|ki|ke)?\s*(?:soch|plan|vichar)"
+    r"|(?:soch|thinking|planning)\w*\s+(?:raha|rahi|rahe)?\s*(?:hoon|hu|hai|of|to)?\s*(?:ki\s+)?(?:doing|adding|starting|selling|making|add|start)?\s*(?:maybe\s+)?([\w\u0900-\u0D7F ]{3,40}?)(?:\s+(?:as well|too|bhi|also)|\s+(?:shuru|bana|bech)\w*|$)"
+    r"|([\w\u0900-\u0D7F ]{2,40}?)\s+भी\s+(?:शुरू|बना|बेच)\S*.*सोच"
+    r"|([\w\u0900-\u0D7F ]{2,40}?)\s+(?:ಕೂಡ|ಸಹ)\s+ಮಾಡ"
+    r"|([\w\u0900-\u0D7F ]{2,40}?)\s+(?:um|kooda)?\s*(?:seiyalam|aarambikalam|போடலாம்|செய்யலாம்)"
+    r"|([\w\u0900-\u0D7F ]{2,40}?)\s+(?:kooda|కూడా)\s+(?:cheyyali|pettali|చేయాలి|పెట్టాలి)",
+    re.IGNORECASE,
+)
+
+
 def deterministic_extract_close(masked_transcript: str, language: str = "hi") -> tuple[ExtractionRecord, AdapterCallMeta]:
     """
     Deterministic multilingual fallback extractor (handles Hindi, Kannada, Tamil, Telugu, English,
@@ -205,6 +217,9 @@ def deterministic_extract_close(masked_transcript: str, language: str = "hi") ->
     purchases: list[PurchaseItem] = []
     dues: list[DueItem] = []
     detected_intent: str | None = None
+    intent_item: str | None = None
+    cash_left: int | None = None
+    taken_home: int | None = None
     ambiguous_cash = False
 
     # Check intent phrases (e.g. evening bajji / manchurian)
@@ -219,6 +234,32 @@ def deterministic_extract_close(masked_transcript: str, language: str = "hi") ->
             continue
         low = clause.lower()
         amt = _extract_first_int(clause)
+
+        # "Thinking of adding X" (any language): remember X, it is not money.
+        m_int = _INTENT_RE.search(low)
+        if m_int and amt is None:
+            item = next((g for g in m_int.groups() if g), "").strip(" .")
+            item = re.sub(r"^(maybe|shayad|bhi|also|ek|naya|new)\s+", "", item)
+            item = re.sub(r"\s+(bhi|also|maybe|shayad)$", "", item)
+            if item:
+                intent_item = item[:60]
+                detected_intent = detected_intent or "add_" + re.sub(r"\s+", "_", item)
+            continue
+
+        # Cash taken home / for personal use
+        if amt is not None and re.search(r"\b(ghar|home|personal|apne liye|mane ge|veetuku|intiki)\b", low) and re.search(
+            r"\b(le gaya|le gayi|liye|diya|bheja|took|taken|kottu|koduthen|ichanu)\b|\bghar\b", low
+        ):
+            taken_home = amt
+            continue
+
+        # Cash left in the box / in hand right now
+        if amt is not None and re.search(
+            r"\b(bacha|bache|bachi|bache hain|left|remaining|ulidide|ulidu|ulididdu|meedham|meethi|migilindi|migilchindi)\b|\b(galle|galla|box|haath)\s+(mein|me)\b",
+            low,
+        ):
+            cash_left = amt
+            continue
 
         # Check for dues first (gas wale ko, supplier ko, baaki, due, udhaar, kottu, kodukanum, ivvali)
         if re.search(r"\b(baaki|baki|due|udhaar|udhar|dena|kodabeku|kodukanum|ivvali|owe|pending|payable)\b", low):
@@ -335,6 +376,9 @@ def deterministic_extract_close(masked_transcript: str, language: str = "hi") ->
         followup_field=followup_field,
         followup_question=followup_question,
         detected_intent=detected_intent,
+        cash_left_inr=cash_left,
+        cash_taken_home_inr=taken_home,
+        intent_item=intent_item,
         prompt_injection_detected=injection_found,
     )
     latency_ms = int((time.perf_counter() - t0) * 1000)
@@ -369,6 +413,26 @@ def _call_live_llm_json(
         cost_inr=r.cost_inr,
         latency_ms=r.latency_ms,
     )
+
+
+def cash_check_question(check: dict, language: str = "hi") -> str:
+    """One question in the vendor's own script when counted cash and the day's numbers disagree."""
+    exp, said, d = check["expected_cash_inr"], check["stated_cash_inr"], abs(check["difference_inr"])
+    f = lambda n: f"₹{n:,}"  # noqa: E731
+    less = check["difference_inr"] < 0
+    t = {
+        "hi": (f"हिसाब से {f(exp)} बचने चाहिए, आपने {f(said)} बताया। {f(d)} कहाँ गए?"
+               if less else f"हिसाब से {f(exp)} होने चाहिए, आपके पास {f(said)} हैं। {f(d)} ज़्यादा कहाँ से आए?"),
+        "kn": (f"ಲೆಕ್ಕದ ಪ್ರಕಾರ {f(exp)} ಉಳಿಯಬೇಕು, ನೀವು {f(said)} ಹೇಳಿದಿರಿ. {f(d)} ಎಲ್ಲಿ ಹೋಯಿತು?"
+               if less else f"ಲೆಕ್ಕದ ಪ್ರಕಾರ {f(exp)} ಇರಬೇಕು, ನಿಮ್ಮ ಬಳಿ {f(said)} ಇದೆ. ಹೆಚ್ಚಿನ {f(d)} ಎಲ್ಲಿಂದ ಬಂತು?"),
+        "ta": (f"கணக்குப்படி {f(exp)} இருக்க வேண்டும், நீங்கள் {f(said)} என்றீர்கள். {f(d)} எங்கே போனது?"
+               if less else f"கணக்குப்படி {f(exp)} இருக்க வேண்டும், உங்களிடம் {f(said)} உள்ளது. கூடுதல் {f(d)} எங்கிருந்து வந்தது?"),
+        "te": (f"లెక్క ప్రకారం {f(exp)} మిగలాలి, మీరు {f(said)} అన్నారు. {f(d)} ఎక్కడికి వెళ్ళింది?"
+               if less else f"లెక్క ప్రకారం {f(exp)} ఉండాలి, మీ దగ్గర {f(said)} ఉంది. అదనపు {f(d)} ఎక్కడ నుంచి వచ్చింది?"),
+        "en": (f"By today's numbers {f(exp)} should be left, you said {f(said)}. Where did {f(d)} go?"
+               if less else f"By today's numbers {f(exp)} should be left, you have {f(said)}. Where did the extra {f(d)} come from?"),
+    }
+    return t.get(language, t["en"])
 
 
 def extract_close_record(
@@ -413,7 +477,12 @@ def extract_close_record(
         "dues (list of {counterparty, amount_inr, direction ('owe'|'owed'), confidence}), "
         "confidences ({cash_sales, digital_sales_claimed, purchases, dues, overall} in 0..1), "
         "needs_followup (bool), followup_field (str|null), followup_question (str|null), "
-        "detected_intent (str|null), prompt_injection_detected (bool)."
+        "detected_intent (str|null), prompt_injection_detected (bool), "
+        "cash_left_inr (int|null: cash the vendor says is left in the box or in hand right now, e.g. 'ab 1000 bacha hai'; NOT a sale), "
+        "cash_taken_home_inr (int|null: cash taken out for home or personal use, not a business cost), "
+        "intent_item (str|null: a new dish or product the vendor says they are thinking of adding or starting, "
+        "e.g. 'chhole kulche', written in Latin letters; also set detected_intent to 'add_<item>'). "
+        "Money the vendor says they spent on the business (paid helper, bought stock in cash) goes in purchases."
     )
     user_prompt = (
         f"Vendor language code: {language}\n"

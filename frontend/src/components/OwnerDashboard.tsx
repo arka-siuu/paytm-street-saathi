@@ -213,7 +213,7 @@ export const Overview: React.FC<{ summary: any; trace: any; onOpenHow: () => voi
         {short > 0 ? (
           <Kpi label="Short for tomorrow" value={formatINR(short)} color="#dc2626" tone="bad" />
         ) : (
-          <Kpi label="Set aside tonight" value={formatINR(gap?.suggested_set_aside_inr ?? 0)} color="#16a34a" />
+          <Kpi label="Ready for tomorrow" value={formatINR(gap?.money_available_inr ?? gap?.cash_in_hand_inr)} color="#16a34a" />
         )}
       </div>
 
@@ -312,8 +312,15 @@ function describe(step: any): { title: string; detail?: string; tone: "ai" | "co
       };
     case "cash_gap_math":
       return o.cash_gap_inr > 0
-        ? { title: `Short ${formatINR(o.cash_gap_inr)} for tomorrow`, detail: `Needs ${formatINR(o.total_needed_inr)}, has ${formatINR(o.cash_in_hand_inr)}`, tone: "warn" }
-        : { title: "Tomorrow is covered", detail: o.suggested_set_aside_inr ? `Set aside ${formatINR(o.suggested_set_aside_inr)}` : undefined, tone: "code" };
+        ? { title: `Short ${formatINR(o.cash_gap_inr)} for tomorrow`, detail: `Needs ${formatINR(o.total_needed_inr)}, has ${formatINR(o.money_available_inr ?? o.cash_in_hand_inr)} (cash + Paytm)`, tone: "warn" }
+        : { title: "Tomorrow is covered", detail: `Has ${formatINR(o.money_available_inr ?? o.cash_in_hand_inr)} (cash + Paytm), needs ${formatINR(o.total_needed_inr)}`, tone: "code" };
+    case "cash_check":
+      if (o.status === "not_stated") return null;
+      return o.status === "matched"
+        ? { title: `Cash counted ${formatINR(o.stated_cash_inr)} · matches`, tone: "code" }
+        : o.status === "asked"
+          ? { title: `Cash ${formatINR(Math.abs(o.difference_inr))} off · asked where it went`, detail: `Expected ${formatINR(o.expected_cash_inr)}, said ${formatINR(o.stated_cash_inr)}`, tone: "warn" }
+          : { title: `${formatINR(Math.abs(o.difference_inr))} not accounted for`, detail: `Expected ${formatINR(o.expected_cash_inr)}, counted ${formatINR(o.stated_cash_inr)}`, tone: "warn" };
     case "explanation_and_validation":
       return { title: bad ? "Next step blocked by number check" : "Next step written · numbers checked", detail: o.explanation_text, tone: bad ? "bad" : "ai" };
     case "triggers": {

@@ -42,9 +42,15 @@ class ExtractionRecord(BaseModel):
     followup_field: str | None = None
     followup_question: str | None = None
     detected_intent: str | None = None
+    # Cash the vendor says is left in the box right now ("ab 1,000 bacha hai"); None if not said.
+    cash_left_inr: int | None = Field(default=None, ge=0)
+    # Cash taken out for home or personal use (not a business cost); None if not said.
+    cash_taken_home_inr: int | None = Field(default=None, ge=0)
+    # A new dish or product the vendor is thinking of adding ("chhole kulche"); None if not said.
+    intent_item: str | None = Field(default=None, max_length=60)
     prompt_injection_detected: bool = False
 
-    @field_validator("cash_sales_inr", "digital_sales_claimed_inr", "purchases_total_inr", mode="before")
+    @field_validator("cash_sales_inr", "digital_sales_claimed_inr", "purchases_total_inr", "cash_left_inr", "cash_taken_home_inr", mode="before")
     @classmethod
     def coerce_non_negative_int_or_none(cls, v: Any) -> int | None:
         if v is None or v == "":

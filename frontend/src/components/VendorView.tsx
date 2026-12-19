@@ -16,6 +16,9 @@ import {
   Wallet,
   HandCoins,
   ShieldCheck,
+  Bell,
+  X,
+  Coins,
 } from "lucide-react";
 import { api } from "../api";
 import { formatINR, playSoundboxChime, prefetchVoice, speakNatural } from "../speech";
@@ -55,6 +58,10 @@ export const VendorView: React.FC<Props> = ({ vendorId, summary, clips, onRefres
   const [history, setHistory] = useState<any>(null);
   const [manual, setManual] = useState({ cash: "", pur: "", due: "" });
   const [lastRun, setLastRun] = useState<any>(null);
+  const [showBell, setShowBell] = useState(false);
+  const [counting, setCounting] = useState(false);
+  const [countText, setCountText] = useState("");
+  const [hidden, setHidden] = useState<string[]>([]);
 
   const mediaRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
@@ -67,6 +74,9 @@ export const VendorView: React.FC<Props> = ({ vendorId, summary, clips, onRefres
     setMismatchOk(false);
     setError(null);
     setHistory(null);
+    setShowBell(false);
+    setCounting(false);
+    setHidden([]);
   }, [vendorId, vendor?.language]);
 
   useEffect(() => {
@@ -228,6 +238,8 @@ export const VendorView: React.FC<Props> = ({ vendorId, summary, clips, onRefres
   const gap = latestClose?.gap;
   const nextStep = latestClose?.next_step;
   const dues: any[] = latestClose?.extraction?.dues || [];
+  const cashCheck = gap?.cash_check;
+  const notes: any[] = (summary?.notifications || []).filter((n: any) => !hidden.includes(n.id));
 
   // ---------------------------------------------------------------- screens
   const bigMic = (purpose: "close" | "followup", label: string) => {
@@ -417,6 +429,51 @@ export const VendorView: React.FC<Props> = ({ vendorId, summary, clips, onRefres
           </button>
         </div>
 
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          <span className="rounded-full bg-emerald-50 px-3 py-1 font-bold text-emerald-800">
+            {t.kept} {formatINR((ledger?.total_sales_inr || 0) - (ledger?.purchases_inr || 0))}
+          </span>
+          {cashCheck?.status === "matched" ? (
+            <span className="flex items-center gap-1 rounded-full bg-emerald-50 px-3 py-1 font-bold text-emerald-800">
+              <Check className="h-4 w-4" /> {t.cashMatched(formatINR(cashCheck.stated_cash_inr))}
+            </span>
+          ) : cashCheck?.status === "unexplained" ? (
+            <span className="rounded-full bg-amber-50 px-3 py-1 font-bold text-amber-800">
+              {t.cashUnexplained(formatINR(Math.abs(cashCheck.difference_inr)))}
+            </span>
+          ) : (
+            <button onClick={() => setCounting((v) => !v)} className="flex items-center gap-1 rounded-full bg-slate-100 px-3 py-1 font-bold text-paytm-navy">
+              <Coins className="h-4 w-4" /> {t.countCash}
+            </button>
+          )}
+        </div>
+        {counting && (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              const n = Number(countText.replace(/[^0-9]/g, ""));
+              if (!n) return;
+              setCounting(false);
+              setCountText("");
+              // Re-run today's close with the counted cash; the pipeline checks it and asks once if it doesn't match.
+              runTextClose(`${latestClose.transcript}. galle mein ${n} bacha hai`, "cash_count");
+            }}
+            className="flex gap-2"
+          >
+            <input
+              autoFocus
+              value={countText}
+              onChange={(e) => setCountText(e.target.value)}
+              inputMode="numeric"
+              placeholder={t.cashInBox}
+              className="min-w-0 flex-1 rounded-2xl border border-slate-300 px-4 py-3 text-lg"
+            />
+            <button disabled={busy || !countText.trim()} className="rounded-2xl bg-paytm-navy px-5 text-base font-bold text-white disabled:opacity-40">
+              {t.send}
+            </button>
+          </form>
+        )}
+
         {recon?.status === "mismatch_flagged" && (
           <div className="flex items-center gap-3 rounded-2xl bg-amber-50 p-3">
             <AlertTriangle className="h-6 w-6 shrink-0 text-amber-600" />
@@ -434,6 +491,14 @@ export const VendorView: React.FC<Props> = ({ vendorId, summary, clips, onRefres
         )}
 
         <div className="grid grid-cols-2 gap-3">{order.filter((k) => tiles[k]).map((k) => tiles[k])}</div>
+
+        <MoneyDonut
+          title={t.moneyWent}
+          items={[
+            ...(latestClose?.extraction?.purchases || []).map((p: any) => ({ label: p.item, amount: p.amount_inr || 0 })),
+            ...(gap?.cash_taken_home_inr ? [{ label: t.takenHome, amount: gap.cash_taken_home_inr }] : []),
+          ]}
+        />
 
         {nextStep && (
           <div className="rounded-2xl bg-paytm-navy p-4 text-white">
@@ -552,6 +617,76 @@ export const VendorView: React.FC<Props> = ({ vendorId, summary, clips, onRefres
     </div>
   );
 
+  const fmtDate = (iso: string) => new Intl.DateTimeFormat(localeOf(lang), { day: "numeric", month: "short" }).format(new Date(iso));
+  const renderBell = () => (
+    <div className="flex-1 space-y-3 overflow-y-auto px-4 pb-4 pt-1">
+      <div className="flex items-center justify-between">
+        <p className="text-xl font-extrabold text-paytm-navy">{t.notifications}</p>
+        <button onClick={() => setShowBell(false)} className="rounded-full p-1 text-slate-500" aria-label="close">
+          <X className="h-6 w-6" />
+        </button>
+      </div>
+      {notes.length === 0 && <p className="pt-16 text-center text-lg font-semibold text-slate-500">{t.noNotifications}</p>}
+      {notes.map((n) =>
+        n.kind === "intent_followup" ? (
+          <div key={n.id} className="rounded-2xl bg-paytm-light p-4 ring-1 ring-paytm-cyan/40">
+            <p className="text-lg font-extrabold leading-snug text-slate-900">{t.youSaid(fmtDate(n.said_on), n.quote)}</p>
+            {n.zone && (
+              <div className="mt-3 space-y-1.5 text-base">
+                {([
+                  [t.stallsNearby, String(n.zone.stalls_selling)],
+                  [t.avgSales, formatINR(n.zone.avg_sales_per_day_inr)],
+                  [t.bestHours, n.zone.best_hours],
+                  [t.startCost, `~${formatINR(n.zone.start_cost_inr)}`],
+                ] as const).map(([k, v]) => (
+                  <div key={k} className="flex justify-between gap-2">
+                    <span className="text-slate-700">{k}</span>
+                    <span className="font-extrabold text-slate-900">{v}</span>
+                  </div>
+                ))}
+                {n.zone.source === "sample" && <p className="text-xs text-slate-400">{t.sampleData}</p>}
+              </div>
+            )}
+            <div className="mt-3 grid grid-cols-2 gap-2">
+              <button
+                onClick={async () => {
+                  setHidden((h) => [...h, n.id]);
+                  await api.updateIntent(vendorId, n.id, "dismissed").catch(() => undefined);
+                  onRefresh();
+                }}
+                className="rounded-xl border border-slate-300 bg-white py-2.5 text-base font-bold text-slate-700"
+              >
+                {t.notNow}
+              </button>
+              <button
+                onClick={async () => {
+                  setHidden((h) => [...h, n.id]);
+                  await api.updateIntent(vendorId, n.id, "started").catch(() => undefined);
+                  onRefresh();
+                }}
+                className="rounded-xl bg-paytm-navy py-2.5 text-base font-bold text-white"
+              >
+                {t.willTry}
+              </button>
+            </div>
+          </div>
+        ) : n.kind === "due" ? (
+          <div key={n.id} className="flex items-center gap-3 rounded-2xl border border-slate-200 p-4">
+            <HandCoins className="h-6 w-6 shrink-0 text-orange-600" />
+            <p className="flex-1 text-base font-bold text-slate-900">{t.dueNote(n.counterparty, formatINR(n.amount_inr))}</p>
+            <button onClick={() => onJumpToTab("payments")} className="rounded-xl bg-paytm-navy px-3 py-2 text-sm font-bold text-white">
+              {t.pay}
+            </button>
+          </div>
+        ) : (
+          <div key={n.id} className="rounded-2xl border border-slate-200 p-4 text-base font-bold text-slate-900">
+            {t.missedNote(n.days)}
+          </div>
+        ),
+      )}
+    </div>
+  );
+
   const nav: { id: Tab; icon: any; label: string }[] = [
     { id: "today", icon: Home, label: t.navToday },
     { id: "history", icon: History, label: t.navHistory },
@@ -570,6 +705,16 @@ export const VendorView: React.FC<Props> = ({ vendorId, summary, clips, onRefres
               <p className="truncate text-base font-extrabold text-paytm-navy">{vendor?.name}</p>
               <p className="text-xs text-slate-500">{today}</p>
             </div>
+            {hasConsent && (
+              <button onClick={() => setShowBell((v) => !v)} className="relative mr-1 rounded-full p-1.5 text-paytm-navy" aria-label={t.notifications}>
+                <Bell className="h-6 w-6" />
+                {notes.length > 0 && (
+                  <span className="absolute -right-0.5 -top-0.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-rose-600 px-1 text-[11px] font-bold text-white">
+                    {notes.length}
+                  </span>
+                )}
+              </button>
+            )}
             <div className="flex rounded-full bg-slate-100 p-0.5">
               {LANGS.map((l) => (
                 <button
@@ -591,10 +736,16 @@ export const VendorView: React.FC<Props> = ({ vendorId, summary, clips, onRefres
             </button>
           )}
 
+          {showBell ? (
+            renderBell()
+          ) : (
+            <>
           {tab === "today" && renderToday()}
           {tab === "history" && renderHistory()}
           {tab === "dues" && renderDues()}
           {tab === "settings" && renderSettings()}
+            </>
+          )}
 
           {/* Bottom navigation */}
           {hasConsent && (
@@ -603,7 +754,7 @@ export const VendorView: React.FC<Props> = ({ vendorId, summary, clips, onRefres
                 const Icon = n.icon;
                 const active = tab === n.id;
                 return (
-                  <button key={n.id} onClick={() => setTab(n.id)} className={`flex flex-col items-center gap-0.5 py-2.5 ${active ? "text-paytm-navy" : "text-slate-400"}`}>
+                  <button key={n.id} onClick={() => { setTab(n.id); setShowBell(false); }} className={`flex flex-col items-center gap-0.5 py-2.5 ${active ? "text-paytm-navy" : "text-slate-400"}`}>
                     <Icon className="h-6 w-6" />
                     <span className="text-[11px] font-bold">{n.label}</span>
                   </button>
@@ -624,12 +775,18 @@ export const VendorView: React.FC<Props> = ({ vendorId, summary, clips, onRefres
         busy={busy}
         onClip={(c: any) => runTextClose(c.transcript, "clip_fallback", undefined, c.cached_scenario_key)}
         onSoundbox={() => playSoundboxChime(summary?.today_settlement?.amount_inr || 1150)}
+        onJump={async () => {
+          await api.ageIntents(vendorId, 3);
+          onRefresh();
+          setShowBell(true);
+        }}
+        openIntents={summary?.open_intents || []}
       />
     </div>
   );
 };
 
-function PresenterPanel({ vendorId, summary, clips, lastRun, error, busy, onClip, onSoundbox }: any) {
+function PresenterPanel({ vendorId, summary, clips, lastRun, error, busy, onClip, onSoundbox, onJump, openIntents }: any) {
   const decision = summary?.decision;
   const vendorClips = clips.filter((c: any) => c.vendor_id === vendorId || c.id.startsWith("clip_ramesh"));
   return (
@@ -638,6 +795,11 @@ function PresenterPanel({ vendorId, summary, clips, lastRun, error, busy, onClip
       <button onClick={onSoundbox} className="flex w-full items-center justify-center gap-2 rounded-xl bg-paytm-cyan py-2 font-bold text-paytm-navy">
         <Volume2 className="h-4 w-4" /> Play Soundbox announcement
       </button>
+      {openIntents.length > 0 && (
+        <button onClick={onJump} className="flex w-full items-center justify-center gap-2 rounded-xl border border-paytm-navy py-2 font-bold text-paytm-navy">
+          <Bell className="h-4 w-4" /> Jump 3 days ahead ({openIntents.map((i: any) => i.item_said).join(", ")})
+        </button>
+      )}
       <div>
         <p className="text-xs font-bold text-slate-600">Demo clips (run through the live pipeline)</p>
         <div className="mt-1 space-y-1">
@@ -676,5 +838,47 @@ function PresenterPanel({ vendorId, summary, clips, lastRun, error, busy, onClip
         </div>
       )}
     </aside>
+  );
+}
+
+const DONUT_COLORS = ["#2563eb", "#0f766e", "#d97706", "#7c3aed", "#db2777", "#64748b"];
+
+/** "Where the money went" (design doc screen 2): today's spend by item, total in the middle. */
+function MoneyDonut({ title, items }: { title: string; items: { label: string; amount: number }[] }) {
+  const parts = items.filter((i) => i.amount > 0);
+  const total = parts.reduce((a, b) => a + b.amount, 0);
+  if (!total) return null;
+  const R = 42;
+  const C = 2 * Math.PI * R;
+  let offset = 0;
+  return (
+    <div className="rounded-2xl bg-slate-50 p-4">
+      <p className="text-base font-bold text-slate-800">{title}</p>
+      <div className="mt-2 flex items-center gap-4">
+        <svg viewBox="0 0 120 120" className="h-32 w-32 shrink-0 -rotate-90">
+          {parts.map((p, i) => {
+            const len = (p.amount / total) * C;
+            const el = (
+              <circle key={i} cx="60" cy="60" r={R} fill="none" stroke={DONUT_COLORS[i % DONUT_COLORS.length]} strokeWidth="16"
+                strokeDasharray={`${Math.max(0, len - 1.5)} ${C}`} strokeDashoffset={-offset} />
+            );
+            offset += len;
+            return el;
+          })}
+          <text x="60" y="60" textAnchor="middle" dominantBaseline="central" transform="rotate(90 60 60)" className="fill-slate-900 text-[15px] font-extrabold">
+            {formatINR(total)}
+          </text>
+        </svg>
+        <div className="min-w-0 flex-1 space-y-1.5">
+          {parts.map((p, i) => (
+            <div key={i} className="flex items-center gap-2 text-sm">
+              <span className="h-3 w-3 shrink-0 rounded-sm" style={{ background: DONUT_COLORS[i % DONUT_COLORS.length] }} />
+              <span className="min-w-0 flex-1 truncate text-slate-700">{p.label}</span>
+              <span className="font-bold text-slate-900">{formatINR(p.amount)}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
   );
 }

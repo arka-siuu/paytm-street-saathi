@@ -44,7 +44,7 @@ def test_full_api_journey_and_ai_off_switch(client: TestClient) -> None:
     body = r.json()
     assert body["reconciliation_status"] == "mismatch_flagged"
     assert body["reconciliation"]["settlement_digital_inr"] == 1150
-    assert body["gap"]["cash_gap_inr"] > 0
+    assert body["gap"]["cash_gap_inr"] == 0 and body["gap"]["money_available_inr"] == 2350
     assert body["next_step"]["number_validator_passed"] is True
 
     # 3. Operator console trace exists

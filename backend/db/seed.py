@@ -284,19 +284,10 @@ def seed_database(db_path: Path | None = None, reset: bool = False, reference_da
             )
             total_settlements += 1
 
-        # Seed an evening-snack intent follow-up trigger for Lakshmi (Kannada)
-        conn.execute(
-            """
-            INSERT INTO trigger_events (id, vendor_id, close_id, rule_id, inputs_json, decision, message, fired_at, acted)
-            VALUES (?, 'vendor_lakshmi', NULL, 'intent_followup', ?, 'notify', ?, ?, 0)
-            """,
-            (
-                "trg_lakshmi_bajji_intent",
-                json.dumps({"mentioned_item": "evening_bajji", "days_since_mention": 3, "cluster": "blr_hsr_02"}),
-                "HSR Layout nalli sanje bajji ge olle demand ide. Shuru madalu andaju Rs 350 kharchu aagabahudu — ee vaara prayatna maduttira?",
-                now_iso,
-            ),
-        )
+        # Design doc screen 5: Lakshmi's "evening bajji" intent, plus sample pooled zone numbers per item.
+        from backend.services import intents as _intents
+
+        _intents.seed_demo(conn, today)
 
         # Seed mock partner offers (always labelled mock and partner-decided, NEVER "approved"/"eligible")
         offers = [
