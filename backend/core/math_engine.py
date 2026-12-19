@@ -356,12 +356,20 @@ def query_history_by_voice(
     total_sales = cash_sales + digital_sales
     net_after_purchases = total_sales - purchases
 
+    # Vendor-facing label in the vendor's own script
+    if window_label.startswith("last "):
+        n = window_label.split()[1]
+        local_label = {"hi": f"पिछले {n} दिन", "kn": f"ಕಳೆದ {n} ದಿನ", "ta": f"கடந்த {n} நாட்கள்", "te": f"గత {n} రోజులు", "en": window_label}[lang]
+    else:
+        d_only = target_dates[0]
+        local_label = f"{d_only[8:10]}/{d_only[5:7]}" if lang != "en" else window_label
+
     answer_templates = {
-        "hi": f"{window_label} mein aapki kul bikri Rs {total_sales} rahi (cash Rs {cash_sales}, Paytm Rs {digital_sales}) aur kharch Rs {purchases} tha.",
-        "kn": f"{window_label} nalli nimma ottu marata Rs {total_sales} (cash Rs {cash_sales}, Paytm Rs {digital_sales}) mattu kharchu Rs {purchases} aayitu.",
-        "ta": f"{window_label}-il ungal moththa virpanai Rs {total_sales} (cash Rs {cash_sales}, Paytm Rs {digital_sales}) matrum selavu Rs {purchases}.",
-        "te": f"{window_label} lo mee mottham ammakalu Rs {total_sales} (cash Rs {cash_sales}, Paytm Rs {digital_sales}) mariyu kharchu Rs {purchases}.",
-        "en": f"For {window_label}, total sales were Rs {total_sales} (cash Rs {cash_sales}, Paytm Rs {digital_sales}) and purchases were Rs {purchases}.",
+        "hi": f"{local_label} में आपकी कुल बिक्री ₹{total_sales} रही (नकद ₹{cash_sales}, Paytm ₹{digital_sales}) और ख़र्च ₹{purchases} रहा।",
+        "kn": f"{local_label} ರಲ್ಲಿ ನಿಮ್ಮ ಒಟ್ಟು ಮಾರಾಟ ₹{total_sales} (ನಗದು ₹{cash_sales}, Paytm ₹{digital_sales}), ಖರ್ಚು ₹{purchases}.",
+        "ta": f"{local_label}: உங்கள் மொத்த விற்பனை ₹{total_sales} (ரொக்கம் ₹{cash_sales}, Paytm ₹{digital_sales}), செலவு ₹{purchases}.",
+        "te": f"{local_label}: మీ మొత్తం అమ్మకాలు ₹{total_sales} (నగదు ₹{cash_sales}, Paytm ₹{digital_sales}), ఖర్చు ₹{purchases}.",
+        "en": f"For {window_label}, total sales were ₹{total_sales} (cash ₹{cash_sales}, Paytm ₹{digital_sales}) and purchases were ₹{purchases}.",
     }
 
     return {

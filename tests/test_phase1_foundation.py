@@ -60,7 +60,7 @@ def test_consent_lifecycle_and_audit(seeded_db: Path) -> None:
 
         script = get_consent_script("kn")
         assert script["language"] == "kn"
-        assert "delete" in script["script_text"].lower()
+        assert "ಡಿಲೀಟ್" in script["script_text"]  # Kannada script mentions audio deletion
 
         granted = grant_consent(conn, "vendor_lakshmi", "ledger", "paytm_street_saathi", "kn")
         assert has_active_consent(conn, "vendor_lakshmi", "ledger") is True

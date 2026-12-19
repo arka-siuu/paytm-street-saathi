@@ -67,6 +67,8 @@ export const api = {
       method: "POST",
       body: JSON.stringify(body),
     }),
+  transcribe: (vendorId: string, body: any) =>
+    request<any>(`/api/vendors/${vendorId}/transcribe`, { method: "POST", body: JSON.stringify(body) }),
   submitAudioClose: (vendorId: string, body: any) =>
     request<any>(`/api/vendors/${vendorId}/closes/audio`, {
       method: "POST",

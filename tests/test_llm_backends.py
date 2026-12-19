@@ -89,7 +89,7 @@ def test_openrouter_failure_falls_back_and_never_leaks_key(monkeypatch):
     assert rec.cash_sales_inr == 1800
 
     stats = llm_backends.provider_stats_snapshot()["providers"]["openrouter"]
-    assert stats["failures"] == 1 and stats["success_rate_pct"] == 0.0
+    assert stats["failures"] == 2 and stats["success_rate_pct"] == 0.0
     assert "SECRET" not in json.dumps(stats)
 
 

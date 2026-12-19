@@ -511,6 +511,32 @@ def post_voice_close_audio(vendor_id: str, req: AudioCloseRequest) -> dict[str, 
             raise HTTPException(status_code=502, detail={"code": "STT_ERROR", "message": str(e)})
 
 
+class TranscribeRequest(BaseModel):
+    audio_base64: str
+    mime_type: str = "audio/webm"
+    language: str = "hi"
+
+
+@app.post("/api/vendors/{vendor_id}/transcribe")
+def transcribe_vendor_audio(vendor_id: str, req: TranscribeRequest) -> dict[str, Any]:
+    """Speech-to-text only (e.g. answering the one follow-up question by voice). Uses the API speech
+    provider, needs ledger consent, and keeps the audio in memory only."""
+    from backend.adapters.language import transcribe_audio_bytes
+
+    with get_conn() as conn:
+        if not has_active_consent(conn, vendor_id, "ledger"):
+            raise HTTPException(status_code=403, detail={"code": "CONSENT_REQUIRED", "message": "Consent required"})
+        row = conn.execute("SELECT value FROM system_settings WHERE key = 'stt_provider'").fetchone()
+    try:
+        text, conf, meta = transcribe_audio_bytes(
+            base64.b64decode(req.audio_base64), req.mime_type, language=req.language,
+            provider_override=row["value"] if row else None,
+        )
+    except Exception as e:
+        raise HTTPException(status_code=502, detail={"code": "STT_ERROR", "message": str(e)[:200]})
+    return {"transcript": text, "confidence": conf, "provider": meta.provider, "latency_ms": meta.latency_ms, "audio_stored": False}
+
+
 @app.post("/api/vendors/{vendor_id}/closes/manual")
 def post_manual_close(vendor_id: str, req: ManualCloseRequest) -> dict[str, Any]:
     with get_conn() as conn:

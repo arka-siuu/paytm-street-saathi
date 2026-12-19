@@ -9,33 +9,28 @@ from typing import Any
 
 from backend.services.audit import append_step, finish_run, start_run, utc_now_iso
 
-CONSENT_SCRIPT_VERSION = "v1.0-dpdp-2026"
+CONSENT_SCRIPT_VERSION = "v1.1-dpdp-2026-native-script"
 
 CONSENT_SCRIPTS: dict[str, str] = {
     "hi": (
-        "Namaste! Paytm Street Saathi aapki roz ki bikri, kharch aur udhaar ka hisaab "
-        "aapki aawaz se likhne ke liye banaya gaya hai. Aawaz likhne ke turant baad delete "
-        "kar di jayegi. Aapka data kisi bhi lender ya partner ke saath tab tak share nahi "
-        "hoga jab tak aap us offer ke liye alag se haan na kahein. Kya aap shuru karne ki "
-        "anumati dete hain?"
+        "नमस्ते! Paytm Street Saathi आपकी रोज़ की बिक्री, ख़र्च और उधार का हिसाब आपकी आवाज़ से लिखता है। "
+        "लिखने के तुरंत बाद आपकी आवाज़ डिलीट कर दी जाती है। जब तक आप किसी ऑफ़र के लिए अलग से हाँ न कहें, "
+        "आपका डेटा किसी लेंडर या पार्टनर के साथ शेयर नहीं होगा। क्या आप शुरू करने की अनुमति देते हैं?"
     ),
     "kn": (
-        "Namaskara! Paytm Street Saathi nimma dinada marata, kharchu mattu baaki hisaab "
-        "nimma dhvaniyinda bareyalu sahaya maduttade. Nimma dhvani baraha aada takshana "
-        "delete aaguttade. Neevu pratyekavagi oppige needade yaava partner jote nimma data "
-        "share aaguvudilla. Shuru madalu oppige needuttira?"
+        "ನಮಸ್ಕಾರ! Paytm Street Saathi ನಿಮ್ಮ ದಿನದ ಮಾರಾಟ, ಖರ್ಚು ಮತ್ತು ಬಾಕಿ ಲೆಕ್ಕವನ್ನು ನಿಮ್ಮ ಧ್ವನಿಯಿಂದ ಬರೆಯುತ್ತದೆ. "
+        "ಬರೆದ ತಕ್ಷಣ ನಿಮ್ಮ ಧ್ವನಿ ಡಿಲೀಟ್ ಆಗುತ್ತದೆ. ಪ್ರತಿ ಆಫರ್‌ಗೆ ನೀವು ಪ್ರತ್ಯೇಕವಾಗಿ ಒಪ್ಪಿಗೆ ನೀಡದ ಹೊರತು "
+        "ನಿಮ್ಮ ಡೇಟಾ ಯಾವುದೇ ಪಾರ್ಟ್ನರ್ ಜೊತೆ ಹಂಚಿಕೊಳ್ಳುವುದಿಲ್ಲ. ಶುರು ಮಾಡಲು ಒಪ್ಪಿಗೆ ನೀಡುತ್ತೀರಾ?"
     ),
     "ta": (
-        "Vanakkam! Paytm Street Saathi ungal dhinachari virpanai, selavu matrum baaki "
-        "kanakkai ungal kuralil ezhudha udhavum. Kural ezhudhiyavudan udane neekkappadum. "
-        "Neengal thaniyaga sammadham tharammal entha partner-ukkum ungal thagaval "
-        "pagirappadadhu. Thodanga sammadhikkireergala?"
+        "வணக்கம்! Paytm Street Saathi உங்கள் தினசரி விற்பனை, செலவு மற்றும் பாக்கி கணக்கை உங்கள் குரலில் இருந்து எழுதுகிறது. "
+        "எழுதியவுடன் உங்கள் குரல் பதிவு நீக்கப்படும். ஒவ்வொரு ஆஃபருக்கும் நீங்கள் தனியாக சம்மதம் தராத வரை "
+        "உங்கள் தகவல் எந்த பார்ட்னருடனும் பகிரப்படாது. தொடங்க சம்மதிக்கிறீர்களா?"
     ),
     "te": (
-        "Namaskaram! Paytm Street Saathi mee roju ammakalu, kharchulu mariyu baakilu "
-        "mee maata dwara raayadaniki sahayam chestundi. Mee voice text ayina ventane "
-        "delete cheyabadutundi. Meeru pratyekanga oppukokunda ye partner tho data share "
-        "cheyabadadu. Prarambhinchadaniki meeru sammathistunnara?"
+        "నమస్కారం! Paytm Street Saathi మీ రోజువారీ అమ్మకాలు, ఖర్చులు మరియు బాకీల లెక్కను మీ మాట ద్వారా రాస్తుంది. "
+        "రాసిన వెంటనే మీ వాయిస్ డిలీట్ చేయబడుతుంది. ప్రతి ఆఫర్‌కు మీరు విడిగా ఒప్పుకోనంత వరకు "
+        "మీ డేటా ఏ పార్ట్‌నర్‌తోనూ పంచుకోబడదు. ప్రారంభించడానికి మీరు అంగీకరిస్తారా?"
     ),
     "en": (
         "Hello! Paytm Street Saathi records your daily sales, purchases, and dues from "

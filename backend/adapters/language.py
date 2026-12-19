@@ -282,24 +282,24 @@ def deterministic_extract_close(masked_transcript: str, language: str = "hi") ->
 
     FOLLOWUP_TEMPLATES = {
         "cash_sales": {
-            "hi": "Aaj total cash bikri kitne rupaye hui?",
-            "kn": "Ivattu ottu cash marata eshtu rupayi aayitu?",
-            "ta": "Indru moththa cash virpanai evvalavu rubai?",
-            "te": "Eeroju mottham cash ammakalu entha rupayalu?",
+            "hi": "आज नकद में कुल कितनी बिक्री हुई?",
+            "kn": "ಇಂದು ನಗದು ಮಾರಾಟ ಒಟ್ಟು ಎಷ್ಟು ರೂಪಾಯಿ ಆಯಿತು?",
+            "ta": "இன்று ரொக்க விற்பனை மொத்தம் எவ்வளவு ரூபாய்?",
+            "te": "ఈ రోజు నగదు అమ్మకాలు మొత్తం ఎన్ని రూపాయలు?",
             "en": "How much were your total cash sales today in rupees?",
         },
         "purchases": {
-            "hi": "Aaj maal aur sabzi kharidne mein kul kitna kharch hua?",
-            "kn": "Ivattu samagri kharidige ottu eshtu kharchu aayitu?",
-            "ta": "Indru porulgal vaanga moththam evvalavu selavu aanadhu?",
-            "te": "Eeroju sarukulu konadaniki mottham entha kharchu ayindi?",
+            "hi": "आज सामान ख़रीदने में कुल कितना ख़र्च हुआ?",
+            "kn": "ಇಂದು ಸಾಮಾನು ಖರೀದಿಗೆ ಒಟ್ಟು ಎಷ್ಟು ಖರ್ಚಾಯಿತು?",
+            "ta": "இன்று சரக்கு வாங்க மொத்தம் எவ்வளவு செலவானது?",
+            "te": "ఈ రోజు సరుకులు కొనడానికి మొత్తం ఎంత ఖర్చయింది?",
             "en": "How much did you spend in total on today's stock purchases?",
         },
         "dues": {
-            "hi": "Supplier ko kitne rupaye baaki dena hai?",
-            "kn": "Supplier ge eshtu rupayi baaki kodabeku?",
-            "ta": "Supplier-ukku evvalavu rubai baaki kodukkanum?",
-            "te": "Supplier ki entha rupayalu baaki ivvali?",
+            "hi": "सप्लायर को कितने रुपये देने बाकी हैं?",
+            "kn": "ಸಪ್ಲೈಯರ್‌ಗೆ ಎಷ್ಟು ರೂಪಾಯಿ ಬಾಕಿ ಕೊಡಬೇಕು?",
+            "ta": "சப்ளையருக்கு எவ்வளவு ரூபாய் பாக்கி கொடுக்க வேண்டும்?",
+            "te": "సప్లయర్‌కు ఎన్ని రూపాయలు బాకీ ఇవ్వాలి?",
             "en": "How much is the pending supplier due amount in rupees?",
         },
     }
@@ -350,7 +350,17 @@ def deterministic_extract_close(masked_transcript: str, language: str = "hi") ->
 def _call_live_llm_json(
     prompt: str, system_instruction: str, backend: str, timeout_s: float = 15.0
 ) -> tuple[dict[str, Any], AdapterCallMeta]:
-    r = call_llm_json(prompt, system_instruction, backend, timeout_s=timeout_s)
+    # Retry the chosen backend once (Gemini 503s are usually momentary), then any other configured one.
+    candidates = [backend, backend] + [b for b in ("gemini", "openrouter") if b != backend and resolve_live_backend(b) == b]
+    last_error: Exception | None = None
+    for candidate in candidates:
+        try:
+            r = call_llm_json(prompt, system_instruction, candidate, timeout_s=timeout_s)
+            break
+        except Exception as e:  # noqa: BLE001 - provider stats keep the detail
+            last_error = e
+    else:
+        raise last_error or RuntimeError("LLM call failed")
     return r.data, AdapterCallMeta(
         provider=r.provider,
         model=r.model,
@@ -397,7 +407,7 @@ def extract_close_record(
         "Handle Hindi/Kannada/Tamil/Telugu/English code-mixed speech, Hindi number words (e.g. 'atharah sau'=1800, 'do sau'=200), "
         "and mid-sentence self-corrections (use the corrected figure). "
         "If a critical field (cash_sales_inr or a mentioned purchase/due amount) is missing or ambiguous, set needs_followup=true "
-        "and provide AT MOST ONE short followup_question in the vendor's language. "
+        "and provide AT MOST ONE short followup_question in the vendor's language, written in that language's own script. "
         "Return JSON with keys: cash_sales_inr (int|null), digital_sales_claimed_inr (int|null), "
         "purchases (list of {item, amount_inr, confidence}), purchases_total_inr (int|null), "
         "dues (list of {counterparty, amount_inr, direction ('owe'|'owed'), confidence}), "
@@ -500,62 +510,56 @@ def build_deterministic_explanation(
     mismatch_note = ""
     if has_mismatch and settled != claimed:
         mismatch_notes = {
-            "hi": f"Paytm settlement Rs {settled} hai (aapne Rs {claimed} bataya tha) — kripya confirm karein. ",
-            "kn": f"Paytm settlement Rs {settled} ide (neevu Rs {claimed} heliddiri) — dayavittu confirm maadi. ",
-            "ta": f"Paytm settlement Rs {settled} ulladhu (neengal Rs {claimed} sonneergal) — urudhi seiyavum. ",
-            "te": f"Paytm settlement Rs {settled} undi (meeru Rs {claimed} chepparu) — dayachesi confirm cheyandi. ",
-            "en": f"Paytm settlement shows Rs {settled} vs your spoken Rs {claimed} — please confirm. ",
+            "hi": f"Paytm से ₹{settled} आए हैं (आपने ₹{claimed} बताया था), कृपया पक्का करें। ",
+            "kn": f"Paytm ನಲ್ಲಿ ₹{settled} ಬಂದಿದೆ (ನೀವು ₹{claimed} ಹೇಳಿದ್ದಿರಿ), ದಯವಿಟ್ಟು ಖಚಿತಪಡಿಸಿ. ",
+            "ta": f"Paytm-இல் ₹{settled} வந்துள்ளது (நீங்கள் ₹{claimed} என்றீர்கள்), தயவுசெய்து உறுதிப்படுத்தவும். ",
+            "te": f"Paytm లో ₹{settled} వచ్చాయి (మీరు ₹{claimed} అని చెప్పారు), దయచేసి నిర్ధారించండి. ",
+            "en": f"Paytm shows ₹{settled}, you said ₹{claimed}. Please confirm. ",
         }
         mismatch_note = mismatch_notes[lang]
 
     if next_step_type == "cover_cash_gap":
         templates = {
             "hi": (
-                f"{mismatch_note}Kal ke stock (Rs {restock}) aur baaki due (Rs {dues}) ke liye "
-                f"haath mein cash Rs {cash_hand} hai, yani Rs {gap} kam pad sakte hain. "
-                f"Agla kadam: aaj raat Rs {cash_hand} alag rakhein aur baaki Rs {gap} ke liye "
-                f"mock partner offer dekhein (partner decides)."
+                f"{mismatch_note}कल के सामान (₹{restock}) और बाकी उधार (₹{dues}) के लिए आपके पास ₹{cash_hand} नकद है, "
+                f"यानी ₹{gap} कम पड़ सकते हैं। आज रात ₹{cash_hand} अलग रख लें। कमी के लिए पार्टनर का ऑफ़र देख सकते हैं, फ़ैसला पार्टनर करेगा।"
             ),
             "kn": (
-                f"{mismatch_note}Naalina stock (Rs {restock}) mattu baaki (Rs {dues}) ge "
-                f"kaiyalli cash Rs {cash_hand} ide, andre Rs {gap} korate aagabahudu. "
-                f"Mundina hejje: ivattu ratri Rs {cash_hand} pakkakke idi mattu mock partner offer nodi (partner decides)."
+                f"{mismatch_note}ನಾಳೆಯ ಸಾಮಾನು (₹{restock}) ಮತ್ತು ಬಾಕಿ (₹{dues}) ಗೆ ನಿಮ್ಮ ಬಳಿ ₹{cash_hand} ನಗದು ಇದೆ, "
+                f"ಅಂದರೆ ₹{gap} ಕಡಿಮೆ ಆಗಬಹುದು. ಇಂದು ರಾತ್ರಿ ₹{cash_hand} ಪಕ್ಕಕ್ಕೆ ಇಡಿ. ಕೊರತೆಗೆ ಪಾರ್ಟ್ನರ್ ಆಫರ್ ನೋಡಬಹುದು, ನಿರ್ಧಾರ ಪಾರ್ಟ್ನರ್‌ದು."
             ),
             "ta": (
-                f"{mismatch_note}Naalai stock (Rs {restock}) matrum baaki (Rs {dues}) ku "
-                f"kaiyil cash Rs {cash_hand} ulladhu; Rs {gap} kuraivaga irukkalam. "
-                f"Adutha nadavadikkai: indru iravu Rs {cash_hand} thaniyaga vaiyungal, mock partner offer paarkavum (partner decides)."
+                f"{mismatch_note}நாளைய சரக்கு (₹{restock}) மற்றும் பாக்கிக்கு (₹{dues}) உங்களிடம் ₹{cash_hand} ரொக்கம் உள்ளது, "
+                f"₹{gap} குறையலாம். இன்று இரவு ₹{cash_hand} தனியாக வையுங்கள். குறைக்கு பார்ட்னர் ஆஃபரைப் பார்க்கலாம், முடிவு பார்ட்னருடையது."
             ),
             "te": (
-                f"{mismatch_note}Repati stock (Rs {restock}) mariyu baaki (Rs {dues}) kosam "
-                f"chetilo cash Rs {cash_hand} undi; Rs {gap} takkuva ravochu. "
-                f"Tharuvatha adugu: eeroju ratri Rs {cash_hand} pakkana pettandi, mock partner offer chudandi (partner decides)."
+                f"{mismatch_note}రేపటి సరుకు (₹{restock}) మరియు బాకీ (₹{dues}) కోసం మీ దగ్గర ₹{cash_hand} నగదు ఉంది, "
+                f"₹{gap} తక్కువ పడవచ్చు. ఈ రాత్రి ₹{cash_hand} పక్కన పెట్టండి. లోటుకు పార్ట్‌నర్ ఆఫర్ చూడవచ్చు, నిర్ణయం పార్ట్‌నర్‌దే."
             ),
             "en": (
-                f"{mismatch_note}Tomorrow's stock (Rs {restock}) plus due (Rs {dues}) exceeds "
-                f"cash in hand (Rs {cash_hand}) by Rs {gap}. "
-                f"Next step: set aside Rs {cash_hand} tonight and review the mock partner offer (partner decides)."
+                f"{mismatch_note}Tomorrow's stock (₹{restock}) and dues (₹{dues}) need more than your ₹{cash_hand} cash, "
+                f"so you may be ₹{gap} short. Set aside ₹{cash_hand} tonight. You can look at a partner offer for the shortfall; the partner decides."
             ),
         }
         return templates[lang]
 
     if next_step_type == "pay_due":
         templates = {
-            "hi": f"{mismatch_note}Aapke paas Rs {cash_hand} cash in hand hai aur Rs {dues} supplier due baaki hai. Agla kadam: supplier ko Rs {dues} ka payment proposal review karein.",
-            "kn": f"{mismatch_note}Nimma kaiyalli Rs {cash_hand} ide mattu Rs {dues} supplier baaki ide. Mundina hejje: Rs {dues} payment proposal pariseelisi.",
-            "ta": f"{mismatch_note}Ungal kaiyil Rs {cash_hand} ulladhu, Rs {dues} supplier baaki ulladhu. Adutha nadavadikkai: Rs {dues} payment proposal paarkavum.",
-            "te": f"{mismatch_note}Mee chetilo Rs {cash_hand} undi, Rs {dues} supplier baaki undi. Tharuvatha adugu: Rs {dues} payment proposal chudandi.",
-            "en": f"{mismatch_note}You have Rs {cash_hand} cash in hand and Rs {dues} pending supplier due. Next step: review a payment proposal of Rs {dues}.",
+            "hi": f"{mismatch_note}आपके पास ₹{cash_hand} नकद है और सप्लायर का ₹{dues} बाकी है। अगला कदम: ₹{dues} के भुगतान का प्रस्ताव देखें।",
+            "kn": f"{mismatch_note}ನಿಮ್ಮ ಬಳಿ ₹{cash_hand} ನಗದು ಇದೆ, ಸಪ್ಲೈಯರ್‌ಗೆ ₹{dues} ಬಾಕಿ ಇದೆ. ಮುಂದಿನ ಹೆಜ್ಜೆ: ₹{dues} ಪಾವತಿ ಪ್ರಸ್ತಾವನೆ ನೋಡಿ.",
+            "ta": f"{mismatch_note}உங்களிடம் ₹{cash_hand} ரொக்கம் உள்ளது, சப்ளையருக்கு ₹{dues} பாக்கி உள்ளது. அடுத்த படி: ₹{dues} செலுத்தும் முன்மொழிவைப் பாருங்கள்.",
+            "te": f"{mismatch_note}మీ దగ్గర ₹{cash_hand} నగదు ఉంది, సప్లయర్‌కు ₹{dues} బాకీ ఉంది. తదుపరి అడుగు: ₹{dues} చెల్లింపు ప్రతిపాదన చూడండి.",
+            "en": f"{mismatch_note}You have ₹{cash_hand} cash and owe your supplier ₹{dues}. Next step: review a ₹{dues} payment proposal.",
         }
         return templates[lang]
 
     # Default: set_aside_savings
     templates = {
-        "hi": f"{mismatch_note}Aaj ka hisaab safe hai. Kal ke stock (Rs {restock}) ke liye haath mein Rs {cash_hand} kafi hai. Agla kadam: aaj raat Rs {set_aside} alag bachat ke liye rakhein.",
-        "kn": f"{mismatch_note}Ivattina hisaab chennagide. Naalina stock (Rs {restock}) ge Rs {cash_hand} saaku. Mundina hejje: ivattu ratri Rs {set_aside} ulitaayakke pakkakke idi.",
-        "ta": f"{mismatch_note}Indraiya kanakku nalladhu. Naalai stock (Rs {restock}) ku Rs {cash_hand} podhum. Adutha nadavadikkai: indru iravu Rs {set_aside} semippaga vaiyungal.",
-        "te": f"{mismatch_note}Eeroju lekkalu bagunnayi. Repati stock (Rs {restock}) ki Rs {cash_hand} saripotundi. Tharuvatha adugu: eeroju ratri Rs {set_aside} podupu kosam pakkana pettandi.",
-        "en": f"{mismatch_note}Your cash in hand (Rs {cash_hand}) covers tomorrow's estimated stock (Rs {restock}). Next step: set aside Rs {set_aside} tonight as daily savings.",
+        "hi": f"{mismatch_note}आज का हिसाब ठीक है। कल के सामान (₹{restock}) के लिए ₹{cash_hand} काफ़ी है। अगला कदम: आज रात ₹{set_aside} बचत के लिए अलग रखें।",
+        "kn": f"{mismatch_note}ಇಂದಿನ ಲೆಕ್ಕ ಚೆನ್ನಾಗಿದೆ. ನಾಳೆಯ ಸಾಮಾನಿಗೆ (₹{restock}) ₹{cash_hand} ಸಾಕು. ಮುಂದಿನ ಹೆಜ್ಜೆ: ಇಂದು ರಾತ್ರಿ ₹{set_aside} ಉಳಿತಾಯಕ್ಕೆ ಪಕ್ಕಕ್ಕೆ ಇಡಿ.",
+        "ta": f"{mismatch_note}இன்றைய கணக்கு நன்றாக உள்ளது. நாளைய சரக்குக்கு (₹{restock}) ₹{cash_hand} போதும். அடுத்த படி: இன்று இரவு ₹{set_aside} சேமிப்புக்காக தனியாக வையுங்கள்.",
+        "te": f"{mismatch_note}ఈ రోజు లెక్క బాగుంది. రేపటి సరుకుకు (₹{restock}) ₹{cash_hand} సరిపోతుంది. తదుపరి అడుగు: ఈ రాత్రి ₹{set_aside} పొదుపు కోసం పక్కన పెట్టండి.",
+        "en": f"{mismatch_note}Today's accounts look fine. ₹{cash_hand} covers tomorrow's stock (₹{restock}). Next step: set aside ₹{set_aside} tonight as savings.",
     }
     return templates[lang]
 
@@ -590,10 +594,10 @@ def generate_validated_explanation(
 
     system_prompt = (
         "You are Paytm Street Saathi's voice coach for Indian street food vendors. "
-        "Write a warm, clear 2-sentence explanation of ONE next step in the vendor's language (use Roman script for Hindi/Kannada/Tamil/Telugu so TTS and phone screens read cleanly). "
+        "Write ONE short, plain instruction (at most 2 short sentences, under 30 words) telling the vendor the single next step named in next_step_type: cover_cash_gap = keep cash aside tonight because tomorrow's stock and dues need more than they have; pay_due = review paying the supplier; set_aside_savings = put the suggested amount aside. No greeting, no advice beyond that step, mention at most 3 numbers. Use the vendor's language, in that language's own script (Devanagari for Hindi, Kannada script, Tamil script, Telugu script; Latin only for English). Write every amount as Western digits with the ₹ sign, e.g. ₹577. Keep the brand name Paytm in Latin letters. "
         "ABSOLUTE RULES:\n"
         "1. You MUST ONLY use numbers from the supplied JSON object. NEVER compute, round, add, or introduce ANY other number.\n"
-        "2. NEVER use the words 'approved', 'eligible', 'guaranteed', or 'sanctioned'. If mentioning a partner offer, say 'mock partner offer (partner decides)'.\n"
+        "2. NEVER use the words 'approved', 'eligible', 'guaranteed', or 'sanctioned'. If mentioning a partner offer, say that the partner decides.\n"
         'Return JSON: {"explanation": "..."}'
     )
     user_prompt = json.dumps(

@@ -13,19 +13,19 @@ export const TOUR_STEPS: TourStep[] = [
     title: "1. Cold Open (Soundbox vs Cash Silence)",
     timing: "0:00–0:30",
     tab: "vendor",
-    caption: "Tap 'Soundbox' at the top right: Paytm hears every UPI payment, but cash, purchases, and dues live only in the vendor's head.",
+    caption: "In Presenter tools, play the Soundbox announcement: Paytm hears every UPI payment, but cash, purchases, and dues live only in the vendor's head.",
   },
   {
     title: "2. Wow 1 & 2: Live Voice Close + Reconciliation Catch",
     timing: "0:30–1:45",
     tab: "vendor",
-    caption: "Tap SPEAK (or open Demo Clips -> Ramesh Headline). Spoken ₹1,200 vs Paytm ₹1,150 flags a mismatch without overwriting settlement.",
+    caption: "Tap the big mic and speak (or run the Ramesh demo clip from Presenter tools). Spoken ₹1,200 vs Paytm ₹1,150 shows as a mismatch the vendor confirms; the settlement is never overwritten.",
   },
   {
     title: "3. Wow 3: Dynamic Cards + Cash Gap + One Next Step",
     timing: "1:45–2:30",
     tab: "vendor",
-    caption: "Notice Tomorrow's Gap rose to #1 via the typed decision policy. Tap 'Why is this card first?', play Voice Readback, then tap 'Test My Plan'.",
+    caption: "Tomorrow's shortfall tile comes first (card order from the trained decision model, shown in Presenter tools). Tap Listen for the readback, then switch the language at the top to show Kannada.",
   },
   {
     title: "4. Wow 4 (60s): Merchant Survival Arena",
