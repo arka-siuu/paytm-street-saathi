@@ -1,0 +1,47 @@
+# Paytm Street Saathi
+
+**Team Bosonic String Theory** (Arko Mukherjee, Ayush Pandey) · Paytm Build for India AI Hackathon (Bengaluru, Dec 19–20, 2026)
+
+A street food vendor speaks a 30-second daily closing note in code-mixed speech (Hindi, Kannada, Tamil, Telugu, or English). AI extracts the structured record and explains one next step; deterministic unit-tested code reconciles against read-only Paytm settlement data, computes tomorrow's cash gap, and enforces every guardrail.
+
+## One-Command Setup
+```powershell
+# 1. Copy environment template and set GOOGLE_API_KEY (and optional SARVAM_API_KEY)
+Copy-Item .env.example .env
+
+# 2. Install frontend dependencies and build static bundle
+cd frontend; npm install; npm run build; cd ..
+```
+
+## One-Command Seed Reset
+```powershell
+python -m backend.db.seed --reset
+```
+Restores all 4 blueprint personas (**Ramesh/Hindi**, **Lakshmi/Kannada**, **Selvi/Tamil**, **Farid/Telugu**) with 14 days of deterministic history each and Ramesh's deliberate **₹1,150 vs ₹1,200** Paytm settlement mismatch.
+
+## One-Command Server Launch (Serves API + Mobile-First Web UI)
+```powershell
+python -m uvicorn backend.api.main:app --host 0.0.0.0 --port 8000
+```
+Open `http://localhost:8000` on a phone browser or demo laptop.
+
+## One-Command Demo Script & Eval Verification
+```powershell
+# Run full 5-minute demo script end-to-end (live Gemini or offline fallback)
+python -m scripts.demo_runner --mode live
+python -m scripts.demo_runner --mode fallback
+
+# Run 50-case multilingual evaluation benchmark
+python -m backend.eval.runner --provider fallback_local
+python -m backend.eval.runner --provider gemini
+
+# Run all deterministic unit & API tests
+python -m pytest tests/ -v
+```
+
+## Key Documentation
+- [docs/MVP_BLUEPRINT.md](docs/MVP_BLUEPRINT.md) — Source-of-truth requirements & Definition of Done
+- [docs/PLAN.md](docs/PLAN.md) — Architecture, modules, and build order
+- [docs/DECISIONS.md](docs/DECISIONS.md) — Tech stack justification & flagged document conflicts
+- [docs/CASE_STUDY.md](docs/CASE_STUDY.md) — Final-round case study with measured accuracy, cost, and facts-vs-assumptions table
+- [docs/BACKUP_RECORDING_CHECKLIST.md](docs/BACKUP_RECORDING_CHECKLIST.md) — Stage resilience & rehearsal checklist

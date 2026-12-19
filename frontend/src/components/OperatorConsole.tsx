@@ -1,0 +1,323 @@
+import React, { useEffect, useState } from "react";
+import {
+  Activity,
+  Cpu,
+  DollarSign,
+  Power,
+  RefreshCw,
+  ShieldAlert,
+  ShieldCheck,
+  Volume2,
+} from "lucide-react";
+import { api } from "../api";
+import { formatINR, playSoundboxChime } from "../speech";
+
+interface Props {
+  vendorId: string;
+  health: any;
+  onRefresh: () => void;
+}
+
+export const OperatorConsole: React.FC<Props> = ({ vendorId, health, onRefresh }) => {
+  const [traces, setTraces] = useState<any[]>([]);
+  const [selectedRunId, setSelectedRunId] = useState<string | null>(null);
+  const [webhookAmt, setWebhookAmt] = useState("1150");
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  const loadTraces = async () => {
+    const data = await api.opsTraces(vendorId);
+    setTraces(data);
+    if (data.length > 0 && !selectedRunId) {
+      setSelectedRunId(data[0].run.id);
+    }
+  };
+
+  useEffect(() => {
+    setSelectedRunId(null);
+    loadTraces();
+  }, [vendorId, health]);
+
+  const aiEnabled = health?.ai_enabled ?? true;
+  const budget = health?.budget;
+  const activeTrace = traces.find((t) => t.run.id === selectedRunId) || traces[0];
+
+  const handleToggleAI = async () => {
+    setBusy(true);
+    try {
+      await api.toggleAI(!aiEnabled);
+      setNotice(
+        !aiEnabled
+          ? "AI turned ON — Voice close pipeline restored."
+          : "AI turned OFF — Flip to Vendor Screen to see it visibly degrade into an empty manual form!",
+      );
+      onRefresh();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleProviderChange = async (llm: string) => {
+    setBusy(true);
+    try {
+      await api.updateProvider(llm, health?.system_settings?.stt_provider || "gemini");
+      setNotice(`LLM provider switched to '${llm}'.`);
+      onRefresh();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleResetDemo = async () => {
+    setBusy(true);
+    try {
+      await api.resetDemo();
+      setNotice("Database reset to clean 4-persona 14-day seed (Ramesh Rs 1,150 settlement restored).");
+      onRefresh();
+      loadTraces();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleSimulateWebhook = async () => {
+    setBusy(true);
+    try {
+      const amt = Number(webhookAmt) || 1150;
+      const res = await api.simulateWebhook(vendorId, amt, 29);
+      playSoundboxChime(amt);
+      setNotice(`Mock Paytm Settlement Webhook fired: ${res.soundbox_event_id} (${formatINR(amt)}).`);
+      onRefresh();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="space-y-4 pb-10">
+      {notice && (
+        <div className="rounded-xl border border-sky-300 bg-sky-50 px-4 py-2.5 text-sm font-medium text-sky-900">
+          {notice}
+        </div>
+      )}
+
+      {/* Top Row: AI-OFF SWITCH (Wow #4) + Cost Meter + Resilience Controls */}
+      <div className="grid gap-4 md:grid-cols-3">
+        {/* AI-OFF SWITCH */}
+        <div
+          className={`rounded-2xl border-2 p-4 shadow-sm ${
+            aiEnabled ? "border-emerald-400 bg-emerald-50/50" : "border-red-500 bg-red-50"
+          }`}
+        >
+          <div className="flex items-center justify-between">
+            <span className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-slate-700">
+              <Power className="h-4 w-4" /> AI-Necessity Switch
+            </span>
+            <span
+              className={`rounded-full px-2.5 py-0.5 text-xs font-extrabold ${
+                aiEnabled ? "bg-emerald-600 text-white" : "bg-red-600 text-white"
+              }`}
+            >
+              {aiEnabled ? "AI ON" : "AI OFF"}
+            </span>
+          </div>
+          <p className="mt-2 text-xs text-slate-600">
+            Turn OFF to prove the product breaks without AI (Vendor Screen degrades to an empty manual form).
+          </p>
+          <button
+            onClick={handleToggleAI}
+            disabled={busy}
+            className={`mt-3 w-full rounded-xl py-2.5 text-xs font-extrabold text-white shadow ${
+              aiEnabled ? "bg-red-600 hover:bg-red-700" : "bg-emerald-600 hover:bg-emerald-700"
+            }`}
+          >
+            {aiEnabled ? "Turn AI OFF (Break Product)" : "Restore AI ON"}
+          </button>
+        </div>
+
+        {/* COST-PER-CLOSE METER & BUDGET GUARD */}
+        <div className="rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-200">
+          <div className="flex items-center gap-1.5 text-xs font-extrabold uppercase text-slate-700">
+            <DollarSign className="h-4 w-4 text-paytm-navy" /> Cost-Per-Close & Budget Cap
+          </div>
+          <div className="mt-2 flex items-baseline justify-between">
+            <div>
+              <p className="text-2xl font-extrabold text-paytm-navy">
+                ₹{(budget?.avg_cost_per_close_inr ?? 0).toFixed(4)}
+              </p>
+              <p className="text-[11px] text-slate-500">Measured avg / close</p>
+            </div>
+            <div className="text-right">
+              <p className="text-sm font-bold text-slate-800">
+                ₹{(budget?.total_spent_inr ?? 0).toFixed(4)} / ₹{budget?.budget_cap_inr ?? 10000}
+              </p>
+              <p className="text-[11px] text-slate-500">{budget?.total_closes ?? 0} closes logged</p>
+            </div>
+          </div>
+          <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-slate-100">
+            <div
+              className="h-full bg-paytm-cyan"
+              style={{
+                width: `${Math.min(100, ((budget?.total_spent_inr || 0) / (budget?.budget_cap_inr || 10000)) * 100)}%`,
+              }}
+            />
+          </div>
+        </div>
+
+        {/* RESILIENCE CONTROLS: Provider Fallback + Webhook + One-Click Reset */}
+        <div className="rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-200">
+          <p className="text-xs font-extrabold uppercase text-slate-700">Demo Resilience & Adapters</p>
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            {["gemini", "fallback_local", "cached_replay"].map((p) => (
+              <button
+                key={p}
+                onClick={() => handleProviderChange(p)}
+                className={`rounded-lg px-2 py-1 text-[11px] font-bold ${
+                  health?.system_settings?.llm_provider === p
+                    ? "bg-paytm-navy text-white"
+                    : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                }`}
+              >
+                {p}
+              </button>
+            ))}
+          </div>
+          <div className="mt-2.5 flex gap-1.5">
+            <input
+              type="number"
+              value={webhookAmt}
+              onChange={(e) => setWebhookAmt(e.target.value)}
+              className="w-24 rounded-lg border border-slate-300 px-2 py-1 text-xs"
+            />
+            <button
+              onClick={handleSimulateWebhook}
+              disabled={busy}
+              className="flex flex-1 items-center justify-center gap-1 rounded-lg bg-paytm-light px-2 py-1 text-xs font-bold text-paytm-navy"
+            >
+              <Volume2 className="h-3.5 w-3.5" /> Mock Settlement
+            </button>
+          </div>
+          <button
+            onClick={handleResetDemo}
+            disabled={busy}
+            className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-lg border border-slate-300 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50"
+          >
+            <RefreshCw className="h-3.5 w-3.5" /> Reset Demo Seed State
+          </button>
+        </div>
+      </div>
+
+      {/* AGENT TRACE VIEWER (Append-Only Audit Trail) */}
+      <div className="grid gap-4 lg:grid-cols-3">
+        {/* Run List */}
+        <div className="rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-200">
+          <div className="flex items-center justify-between">
+            <h3 className="flex items-center gap-1.5 text-sm font-extrabold text-slate-800">
+              <Activity className="h-4 w-4 text-paytm-navy" /> Append-Only Runs
+            </h3>
+            <button onClick={loadTraces} className="text-xs font-bold text-paytm-navy underline">
+              Refresh
+            </button>
+          </div>
+          <div className="mt-3 max-h-[520px] space-y-2 overflow-y-auto">
+            {traces.map((t) => (
+              <button
+                key={t.run.id}
+                onClick={() => setSelectedRunId(t.run.id)}
+                className={`w-full rounded-xl border p-2.5 text-left text-xs transition ${
+                  activeTrace?.run.id === t.run.id
+                    ? "border-paytm-cyan bg-paytm-light"
+                    : "border-slate-200 bg-slate-50 hover:bg-slate-100"
+                }`}
+              >
+                <div className="flex items-center justify-between">
+                  <span className="font-mono font-bold text-paytm-navy">{t.run.trigger_type}</span>
+                  <span
+                    className={`rounded px-1.5 py-0.5 text-[10px] font-bold uppercase ${
+                      t.run.outcome === "done"
+                        ? "bg-emerald-100 text-emerald-800"
+                        : t.run.outcome === "blocked"
+                          ? "bg-red-100 text-red-800"
+                          : "bg-amber-100 text-amber-800"
+                    }`}
+                  >
+                    {t.run.outcome}
+                  </span>
+                </div>
+                <p className="mt-1 font-mono text-[10px] text-slate-500">
+                  {t.run.id} · {t.steps.length} steps · ₹{Number(t.run.total_cost_inr || 0).toFixed(4)}
+                </p>
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Step-by-step AI vs Code Split Inspector */}
+        <div className="rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-200 lg:col-span-2">
+          <h3 className="flex items-center gap-1.5 text-sm font-extrabold text-slate-800">
+            <Cpu className="h-4 w-4 text-paytm-navy" /> Execution Trace: AI vs Deterministic Code Split
+          </h3>
+          {!activeTrace ? (
+            <p className="mt-4 text-xs text-slate-500">Record a close to inspect the live trace.</p>
+          ) : (
+            <div className="mt-3 space-y-3">
+              {activeTrace.steps.map((s: any) => {
+                const isAI = s.stage === "extraction" || s.stage === "stt" || s.stage === "explanation_and_validation";
+                return (
+                  <div key={s.id} className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <span className="flex h-5 w-5 items-center justify-center rounded-full bg-paytm-navy text-[10px] font-bold text-white">
+                          {s.seq}
+                        </span>
+                        <span className="font-bold uppercase text-slate-900">{s.stage}</span>
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                            isAI ? "bg-purple-100 text-purple-800" : "bg-sky-100 text-sky-900"
+                          }`}
+                        >
+                          {isAI ? "AI (Probabilistic)" : "CODE (Deterministic)"}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <span
+                          className={`flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-bold uppercase ${
+                            s.guard_decision === "allow"
+                              ? "bg-emerald-100 text-emerald-800"
+                              : s.guard_decision === "flag"
+                                ? "bg-amber-100 text-amber-900"
+                                : "bg-red-100 text-red-800"
+                          }`}
+                        >
+                          {s.guard_decision === "allow" ? (
+                            <ShieldCheck className="h-3 w-3" />
+                          ) : (
+                            <ShieldAlert className="h-3 w-3" />
+                          )}
+                          {s.guard_decision} · validator:{s.validator_result}
+                        </span>
+                        {s.cost_inr > 0 && (
+                          <span className="font-mono text-[10px] text-slate-600">₹{Number(s.cost_inr).toFixed(5)}</span>
+                        )}
+                      </div>
+                    </div>
+
+                    <p className="mt-1.5 font-mono text-[10px] text-slate-500">
+                      tool={s.tool} · input_hash={s.input_hash}
+                      {s.model ? ` · model=${s.model}` : ""}
+                      {s.approved_by ? ` · approved_by=${s.approved_by}` : ""}
+                    </p>
+
+                    <pre className="mt-2 max-h-48 overflow-auto rounded-lg bg-slate-900 p-2.5 font-mono text-[11px] text-emerald-300">
+                      {JSON.stringify(s.output, null, 2)}
+                    </pre>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};
