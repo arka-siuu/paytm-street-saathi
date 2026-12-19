@@ -157,7 +157,7 @@ def run_eval(provider: str = "fallback_local", limit: int | None = None) -> dict
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Run Street Saathi evaluation benchmark.")
-    parser.add_argument("--provider", default="fallback_local", choices=["fallback_local", "gemini"])
+    parser.add_argument("--provider", default="fallback_local", choices=["fallback_local", "gemini", "openrouter"])
     parser.add_argument("--limit", type=int, default=None)
     args = parser.parse_args()
     result = run_eval(provider=args.provider, limit=args.limit)
