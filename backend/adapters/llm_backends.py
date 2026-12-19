@@ -1,4 +1,4 @@
-"""Live model backends (Gemini direct, OpenRouter, Sarvam) plus in-process provider health stats.
+"""Live model backends (Gemini direct, OpenRouter, local Ollama, Sarvam) plus in-process provider health stats.
 
 `language.py` decides *what* to ask; this module decides *who* answers and records how each
 provider behaves (success rate, latency, last error) so the Operator Console can show uptime.
@@ -72,10 +72,12 @@ def provider_stats_snapshot() -> dict[str, Any]:
         "gemini": bool(settings.google_api_key),
         "openrouter": bool(settings.openrouter_api_key),
         "sarvam": bool(settings.sarvam_api_key),
+        "ollama": ollama_available(),
     }
     models = {
         "gemini": settings.gemini_model,
         "openrouter": settings.openrouter_model,
+        "ollama": settings.ollama_model,
         "sarvam": settings.sarvam_stt_model,
     }
     out: dict[str, Any] = {}
@@ -104,6 +106,22 @@ def provider_stats_snapshot() -> dict[str, Any]:
 # Backend selection
 # --------------------------------------------------------------------------------------
 
+_OLLAMA_CHECK: dict[str, Any] = {"at": 0.0, "ok": False}
+
+
+def ollama_available() -> bool:
+    """True if a local Ollama server answers; cached for 10 s so it is cheap to call per request."""
+    now = time.time()
+    if now - _OLLAMA_CHECK["at"] < 10:
+        return _OLLAMA_CHECK["ok"]
+    try:
+        ok = httpx.get(f"{get_settings().ollama_url}/api/tags", timeout=0.5).status_code == 200
+    except Exception:
+        ok = False
+    _OLLAMA_CHECK.update(at=now, ok=ok)
+    return ok
+
+
 def resolve_live_backend(requested: str | None) -> str | None:
     """Pick the live LLM backend for a requested provider name, or None for offline modes.
 
@@ -112,6 +130,9 @@ def resolve_live_backend(requested: str | None) -> str | None:
     """
     if requested in {"fallback_local", "cached_replay"}:
         return None
+    if requested == "ollama":
+        # Local model only when explicitly chosen: never silently swap a cloud call for it.
+        return "ollama" if ollama_available() else None
     settings = get_settings()
     available = {"gemini": bool(settings.google_api_key), "openrouter": bool(settings.openrouter_api_key)}
     if requested in available and available[requested]:
@@ -240,6 +261,43 @@ def convert_to_wav(audio_bytes: bytes, mime_type: str) -> bytes:
 
 
 # --------------------------------------------------------------------------------------
+# Ollama (local edge model on this laptop)
+# --------------------------------------------------------------------------------------
+
+def _ollama_chat(prompt: str, system_instruction: str | None, temperature: float, timeout_s: float, model: str | None = None) -> BackendResult:
+    settings = get_settings()
+    model = model or settings.ollama_model
+    messages = ([{"role": "system", "content": system_instruction}] if system_instruction else []) + [
+        {"role": "user", "content": prompt}
+    ]
+    payload = {
+        "model": model,
+        "messages": messages,
+        "format": "json",
+        "stream": False,
+        "keep_alive": "2m",  # free VRAM/RAM soon after the demo goes idle
+        "options": {"temperature": temperature, "num_thread": settings.ollama_num_thread, "num_ctx": 2048},
+    }
+
+    def call():
+        with httpx.Client(timeout=timeout_s) as client:
+            resp = client.post(f"{settings.ollama_url}/api/chat", json=payload)
+            resp.raise_for_status()
+            return resp.json()
+
+    body, latency_ms = _timed("ollama", call)
+    return BackendResult(
+        _parse_json_text(body["message"]["content"]),
+        "ollama",
+        model,
+        tokens_in=int(body.get("prompt_eval_count") or 0),
+        tokens_out=int(body.get("eval_count") or 0),
+        cost_inr=0.0,
+        latency_ms=latency_ms,
+    )
+
+
+# --------------------------------------------------------------------------------------
 # Public entry points used by language.py
 # --------------------------------------------------------------------------------------
 
@@ -248,6 +306,9 @@ def call_llm_json(prompt: str, system_instruction: str, backend: str, timeout_s:
         return _gemini_generate([{"text": prompt}], system_instruction, temperature, timeout_s)
     if backend == "openrouter":
         return _openrouter_chat(prompt, system_instruction, temperature, timeout_s, get_settings().openrouter_model)
+    if backend == "ollama":
+        # Local small models are slower to load cold; give them longer.
+        return _ollama_chat(prompt, system_instruction, temperature, max(timeout_s, 60.0))
     raise ValueError(f"Unknown live backend: {backend}")
 
 
@@ -297,12 +358,16 @@ def probe_backends() -> dict[str, Any]:
     """Send a tiny JSON request to each configured LLM backend and report ok/latency."""
     results: dict[str, Any] = {}
     settings = get_settings()
-    for name, configured in (("gemini", bool(settings.google_api_key)), ("openrouter", bool(settings.openrouter_api_key))):
+    for name, configured in (
+        ("gemini", bool(settings.google_api_key)),
+        ("openrouter", bool(settings.openrouter_api_key)),
+        ("ollama", ollama_available()),
+    ):
         if not configured:
             results[name] = {"configured": False}
             continue
         try:
-            r = call_llm_json('Reply with JSON {"ok": true}', "You are a health check. Return only JSON.", name, timeout_s=10.0, temperature=0.0)
+            r = call_llm_json('Reply with JSON {"ok": true}', "You are a health check. Return only JSON.", name, timeout_s=10.0 if name != "ollama" else 60.0, temperature=0.0)
             results[name] = {"configured": True, "ok": bool(r.data.get("ok", True)), "latency_ms": r.latency_ms, "model": r.model}
         except Exception as e:
             results[name] = {"configured": True, "ok": False, "error": f"{type(e).__name__}: {str(e)[:150]}"}

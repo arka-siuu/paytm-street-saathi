@@ -1,0 +1,112 @@
+{
+  "model": "saathi-decision-mini-v1",
+  "architecture": "MLP 26 -> 1024 -> 800 -> 12 (ReLU), numpy",
+  "parameters": 857260,
+  "task": "Typed decision layer: card ranking, urgency, stall action, restock and due triggers",
+  "teacher": "deterministic-typed-policy-v1 (labels simulated evenings)",
+  "train_examples": 100000,
+  "test_examples": 10000,
+  "epochs": 12,
+  "batch": 256,
+  "data_generation_s": 7.6,
+  "train_time_s": 123.3,
+  "inference_ms_per_close_cpu": 0.092,
+  "weights_mb": 3.18,
+  "hardware": "x86_64 CPU, numpy, no GPU",
+  "trained_at": "2026-12-19 23:46",
+  "test_agreement_pct": {
+    "top_card": 99.11,
+    "card_order": 98.45,
+    "action": 95.26,
+    "urgency_label": 93.16,
+    "restock_trigger": 100.0,
+    "due_trigger": 100.0,
+    "card_score_mae": 0.0055
+  },
+  "curve": [
+    {
+      "epoch": 1,
+      "train_loss": 0.007423,
+      "val_top_card_pct": 97.95,
+      "val_action_pct": 95.4,
+      "val_trigger_pct": 100.0
+    },
+    {
+      "epoch": 2,
+      "train_loss": 0.001414,
+      "val_top_card_pct": 98.5,
+      "val_action_pct": 94.7,
+      "val_trigger_pct": 100.0
+    },
+    {
+      "epoch": 3,
+      "train_loss": 0.001256,
+      "val_top_card_pct": 99.0,
+      "val_action_pct": 96.4,
+      "val_trigger_pct": 100.0
+    },
+    {
+      "epoch": 4,
+      "train_loss": 0.001177,
+      "val_top_card_pct": 99.2,
+      "val_action_pct": 94.65,
+      "val_trigger_pct": 100.0
+    },
+    {
+      "epoch": 5,
+      "train_loss": 0.001125,
+      "val_top_card_pct": 99.3,
+      "val_action_pct": 93.3,
+      "val_trigger_pct": 100.0
+    },
+    {
+      "epoch": 6,
+      "train_loss": 0.001095,
+      "val_top_card_pct": 99.25,
+      "val_action_pct": 95.4,
+      "val_trigger_pct": 100.0
+    },
+    {
+      "epoch": 7,
+      "train_loss": 0.001076,
+      "val_top_card_pct": 99.35,
+      "val_action_pct": 94.45,
+      "val_trigger_pct": 100.0
+    },
+    {
+      "epoch": 8,
+      "train_loss": 0.001063,
+      "val_top_card_pct": 99.55,
+      "val_action_pct": 95.2,
+      "val_trigger_pct": 100.0
+    },
+    {
+      "epoch": 9,
+      "train_loss": 0.001053,
+      "val_top_card_pct": 99.4,
+      "val_action_pct": 95.7,
+      "val_trigger_pct": 100.0
+    },
+    {
+      "epoch": 10,
+      "train_loss": 0.001048,
+      "val_top_card_pct": 99.3,
+      "val_action_pct": 95.2,
+      "val_trigger_pct": 100.0
+    },
+    {
+      "epoch": 11,
+      "train_loss": 0.001044,
+      "val_top_card_pct": 99.45,
+      "val_action_pct": 94.9,
+      "val_trigger_pct": 100.0
+    },
+    {
+      "epoch": 12,
+      "train_loss": 0.001042,
+      "val_top_card_pct": 99.45,
+      "val_action_pct": 95.3,
+      "val_trigger_pct": 100.0
+    }
+  ]
+}

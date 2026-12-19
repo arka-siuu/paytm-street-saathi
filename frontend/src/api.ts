@@ -42,6 +42,7 @@ export const api = {
     }),
 
   providerStats: () => request<any>("/api/ops/providers"),
+  modelCard: () => request<any>("/api/ops/models"),
   probeProviders: () => request<any>("/api/ops/providers/probe?role=ops", { method: "POST" }),
 
   // Consent

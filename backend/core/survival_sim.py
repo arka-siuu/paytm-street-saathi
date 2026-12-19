@@ -233,7 +233,7 @@ def run_survival_arena(
     ]
 
     stalls_template = _build_stalls(seed)
-    decision_adapter = DecisionAdapter()
+    decision_adapter = DecisionAdapter(mode="deterministic")
     plan_results: dict[str, Any] = {}
 
     for plan_id in selected_plans:

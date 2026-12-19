@@ -132,7 +132,7 @@ def test_arena_and_decision_api_endpoints_and_partner_isolation(tmp_path: Path, 
                 "provider_override": "fallback_local",
             },
         ).json()
-        assert cls["decision"]["source"] == "deterministic"
+        assert cls["decision"]["source"] in {"local_model", "deterministic"}
         traces = client.get("/api/ops/traces?vendor_id=vendor_ramesh").json()
         assert any(s["stage"] == "decision_policy" for s in traces[0]["steps"])
 

@@ -1,5 +1,7 @@
 """Typed Decision Layer (adapter interface + fast deterministic default policy).
 
+Default: Saathi Decision Mini, a 0.86M-parameter model trained in-repo (backend/ml), guarded by
+the deterministic policy on every yes/no trigger. Falls back to the policy if weights are missing.
 Swappable to a hosted typed-decision model (e.g. Jev/Laya) via DECISION_ADAPTER_MODE=external_model
 ONLY when explicit endpoint URL and API key are configured by the user.
 Never calls any external API by default.
@@ -35,7 +37,7 @@ class RationaleFactor(BaseModel):
 
 
 class DecisionOutput(BaseModel):
-    source: Literal["deterministic", "external_model"] = "deterministic"
+    source: Literal["deterministic", "local_model", "external_model"] = "deterministic"
     model_name: str = "deterministic-typed-policy-v1"
     latency_ms: float = 0.0
     card_scores: dict[str, float]
@@ -54,6 +56,9 @@ class DecisionOutput(BaseModel):
     ]
     action_scores: dict[str, float]
     rationale_factors: list[RationaleFactor]
+    model_parameters: int | None = None
+    policy_agreement: dict[str, bool] | None = None
+    guard_overrides: list[str] = Field(default_factory=list)
 
 
 def _clamp01(v: float) -> float:
@@ -67,7 +72,7 @@ class DecisionAdapter:
     """
 
     def __init__(self, mode: str | None = None) -> None:
-        self.mode = mode or os.getenv("DECISION_ADAPTER_MODE", "deterministic")
+        self.mode = mode or os.getenv("DECISION_ADAPTER_MODE", "local_model")
 
     def evaluate(self, state: DecisionState) -> DecisionOutput:
         # Never call any external decision API unless explicitly configured with URL & key
@@ -77,7 +82,54 @@ class DecisionAdapter:
             if not (ext_url and ext_key):
                 # Safe deterministic fallback
                 return self._evaluate_deterministic(state)
+        if self.mode == "local_model":
+            return self._evaluate_local_model(state)
         return self._evaluate_deterministic(state)
+
+    def _evaluate_local_model(self, state: DecisionState) -> DecisionOutput:
+        from backend.ml import decision_model as dm
+
+        t0 = time.perf_counter()
+        pred = dm.predict(state)
+        policy = self._evaluate_deterministic(state)
+        if pred is None:
+            return policy
+        cards = {k: _clamp01(v) for k, v in pred["card_scores"].items()}
+        order = sorted(cards, key=lambda k: (-cards[k], k))
+        actions = {k: _clamp01(v) for k, v in pred["action_scores"].items()}
+        best = max(actions, key=lambda k: actions[k])
+        urgency = _clamp01(pred["urgency"])
+        restock, due = pred["p_restock"] >= 0.5, pred["p_due"] >= 0.5
+        # Guard: yes/no triggers lead to money-related prompts, so the policy has the final say.
+        overrides = []
+        if restock != policy.fire_restock_trigger:
+            overrides.append("fire_restock_trigger"); restock = policy.fire_restock_trigger
+        if due != policy.fire_due_trigger:
+            overrides.append("fire_due_trigger"); due = policy.fire_due_trigger
+        latency_ms = round((time.perf_counter() - t0) * 1000.0, 3)
+        p = dm.load()
+        return DecisionOutput(
+            source="local_model",
+            model_name=dm.MODEL_NAME,
+            latency_ms=latency_ms,
+            card_scores=cards,
+            card_order=order,
+            emphasized_card=order[0],
+            next_step_urgency=urgency,
+            urgency_label="high" if urgency >= 0.70 else ("medium" if urgency >= 0.40 else "low"),
+            fire_restock_trigger=restock,
+            fire_due_trigger=due,
+            recommended_stall_action=best,  # type: ignore[arg-type]
+            action_scores=actions,
+            rationale_factors=policy.rationale_factors,
+            model_parameters=dm.param_count(p) if p else None,
+            policy_agreement={
+                "top_card": order[0] == policy.emphasized_card,
+                "action": best == policy.recommended_stall_action,
+                "urgency_label": (urgency >= 0.70) == (policy.next_step_urgency >= 0.70),
+            },
+            guard_overrides=overrides,
+        )
 
     def _evaluate_deterministic(self, state: DecisionState) -> DecisionOutput:
         t0 = time.perf_counter()

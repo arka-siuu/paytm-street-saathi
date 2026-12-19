@@ -45,6 +45,9 @@ class Settings:
     openrouter_api_key: str = os.getenv("OPENROUTER_API_KEY", "")
     openrouter_model: str = os.getenv("OPENROUTER_MODEL", "google/gemini-3.1-flash-lite")
     openrouter_stt_model: str = os.getenv("OPENROUTER_STT_MODEL", "")
+    ollama_url: str = os.getenv("OLLAMA_URL", "http://127.0.0.1:11434")
+    ollama_model: str = os.getenv("OLLAMA_MODEL", "qwen2.5:1.5b")
+    ollama_num_thread: int = int(os.getenv("OLLAMA_NUM_THREAD", "4"))
     llm_provider: str = os.getenv("LLM_PROVIDER", "gemini")
     stt_provider: str = os.getenv("STT_PROVIDER", "gemini")
     paytm_adapter_mode: str = os.getenv("PAYTM_ADAPTER_MODE", "mock")
@@ -75,6 +78,9 @@ def get_settings() -> Settings:
         openrouter_api_key=_secret("OPENROUTER_API_KEY"),
         openrouter_model=os.getenv("OPENROUTER_MODEL", "google/gemini-3.1-flash-lite"),
         openrouter_stt_model=os.getenv("OPENROUTER_STT_MODEL", ""),
+        ollama_url=os.getenv("OLLAMA_URL", "http://127.0.0.1:11434"),
+        ollama_model=os.getenv("OLLAMA_MODEL", "qwen2.5:1.5b"),
+        ollama_num_thread=int(os.getenv("OLLAMA_NUM_THREAD", "4")),
         llm_provider=os.getenv("LLM_PROVIDER", "gemini"),
         stt_provider=os.getenv("STT_PROVIDER", "gemini"),
         paytm_adapter_mode=os.getenv("PAYTM_ADAPTER_MODE", "mock"),

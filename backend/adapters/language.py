@@ -409,7 +409,8 @@ def transcribe_audio_bytes(
             provider="sarvam", model=r.model, cost_inr=r.cost_inr, latency_ms=r.latency_ms
         )
 
-    backend = resolve_live_backend(provider)
+    # Ollama models are text-only: speech still goes to a cloud model, the local model extracts.
+    backend = resolve_live_backend(None if provider == "ollama" else provider)
     if backend is not None:
         instruction = (
             f"Transcribe this Indian street vendor's daily closing voice note accurately "
@@ -417,7 +418,17 @@ def transcribe_audio_bytes(
             "Write numbers in digits where clear. Return ONLY JSON: "
             '{"transcript": "...", "confidence": 0.92}'
         )
-        r = transcribe_with_llm(audio_bytes, mime_type, instruction, backend)
+        # Try the chosen backend, then any other configured one (a Gemini 503 must not lose the close).
+        candidates = [backend, backend] + [b for b in ("gemini", "openrouter") if b != backend and resolve_live_backend(b) == b]
+        last_error: Exception | None = None
+        for candidate in candidates:
+            try:
+                r = transcribe_with_llm(audio_bytes, mime_type, instruction, candidate)
+                break
+            except Exception as e:  # noqa: BLE001 - provider errors vary; stats record the detail
+                last_error = e
+        else:
+            raise last_error or RuntimeError("STT failed")
         return str(r.data.get("transcript", "")).strip(), float(r.data.get("confidence", 0.9)), AdapterCallMeta(
             provider=f"{r.provider}_audio",
             model=r.model,

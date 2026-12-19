@@ -42,6 +42,9 @@ app.add_middleware(
 def _startup() -> None:
     init_db()
     seed_database(reset=False)
+    from backend.ml import decision_model
+
+    decision_model.load()  # warm the trained model so the first close does not pay the load time
 
 
 # ---- Request Schemas ----
@@ -51,7 +54,7 @@ class AIToggleRequest(BaseModel):
 
 
 class ProviderSettingRequest(BaseModel):
-    llm_provider: str = Field(..., pattern="^(gemini|openrouter|fallback_local|cached_replay)$")
+    llm_provider: str = Field(..., pattern="^(gemini|openrouter|ollama|fallback_local|cached_replay)$")
     stt_provider: str = Field(default="gemini", pattern="^(gemini|openrouter|sarvam|web_speech|text_fallback)$")
 
 
@@ -582,6 +585,14 @@ def get_single_trace(run_id: str) -> dict[str, Any]:
 def ops_budget() -> dict[str, Any]:
     with get_conn() as conn:
         return get_budget_status(conn)
+
+
+@app.get("/api/ops/models")
+def ops_models() -> dict[str, Any]:
+    """Training card for the in-repo decision model (parameters, accuracy, loss curve)."""
+    from backend.ml import decision_model as dm
+
+    return {"decision_model": dm.metrics(), "decision_mode": DecisionAdapter().mode}
 
 
 @app.get("/api/ops/providers")
