@@ -131,3 +131,8 @@ def test_openrouter_audio_converts_webm_to_wav(monkeypatch):
     assert base64.b64decode(audio_part["input_audio"]["data"])[:4] == b"RIFF"
     assert text == "aaj 1800 cash aaya" and conf == pytest.approx(0.93)
     assert meta.provider == "openrouter_audio"
+
+
+def test_placeholder_keys_are_treated_as_unset(monkeypatch):
+    monkeypatch.setenv("GOOGLE_API_KEY", "your_gemini_api_key_here")
+    assert llm_backends.resolve_live_backend("gemini") is None

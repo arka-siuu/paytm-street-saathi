@@ -58,13 +58,21 @@ class Settings:
     audio_second_cost_inr: float = 0.0025     # ~₹0.0025 per second of audio
 
 
+def _secret(name: str) -> str:
+    """Read an API key, treating template placeholders like 'your_gemini_api_key_here' as unset."""
+    value = os.getenv(name, "").strip()
+    if value.lower().startswith("your_") or value.lower().endswith("_here"):
+        return ""
+    return value
+
+
 def get_settings() -> Settings:
     return Settings(
-        google_api_key=os.getenv("GOOGLE_API_KEY", ""),
+        google_api_key=_secret("GOOGLE_API_KEY"),
         gemini_model=os.getenv("GEMINI_MODEL", "gemini-2.5-flash"),
-        sarvam_api_key=os.getenv("SARVAM_API_KEY", ""),
+        sarvam_api_key=_secret("SARVAM_API_KEY"),
         sarvam_stt_model=os.getenv("SARVAM_STT_MODEL", "saarika:v2.5"),
-        openrouter_api_key=os.getenv("OPENROUTER_API_KEY", ""),
+        openrouter_api_key=_secret("OPENROUTER_API_KEY"),
         openrouter_model=os.getenv("OPENROUTER_MODEL", "google/gemini-3.1-flash-lite"),
         openrouter_stt_model=os.getenv("OPENROUTER_STT_MODEL", ""),
         llm_provider=os.getenv("LLM_PROVIDER", "gemini"),
