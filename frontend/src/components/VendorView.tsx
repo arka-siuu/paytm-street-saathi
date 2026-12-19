@@ -61,6 +61,10 @@ export const VendorView: React.FC<Props> = ({ vendorId, summary, clips, onRefres
   // Voice history state
   const [histQuery, setHistQuery] = useState("last Tuesday kitna kamaya");
   const [histResult, setHistResult] = useState<any>(null);
+  const [showWhyFirst, setShowWhyFirst] = useState(false);
+
+  const decision = summary?.decision;
+  const decisionInputs = summary?.decision_inputs;
 
   const stopSpeechRef = useRef<(() => void) | null>(null);
   const mediaRecRef = useRef<MediaRecorder | null>(null);
@@ -279,6 +283,25 @@ export const VendorView: React.FC<Props> = ({ vendorId, summary, clips, onRefres
           </button>
         </div>
 
+        {/* Status Chips (AI mode, Reconciliation, Decision Policy) */}
+        <div className="mt-2.5 flex flex-wrap gap-1.5 text-[10px] font-bold">
+          <span className={`rounded-full px-2 py-0.5 ${aiEnabled ? "bg-emerald-500/20 text-emerald-200" : "bg-red-500/30 text-red-100"}`}>
+            {aiEnabled ? `AI: ${latestClose?.provider_used || "live"}` : "AI: OFF"}
+          </span>
+          <span
+            className={`rounded-full px-2 py-0.5 ${
+              recon?.status === "mismatch_flagged"
+                ? "bg-amber-400/25 text-amber-200"
+                : "bg-sky-400/20 text-sky-100"
+            }`}
+          >
+            {recon?.status === "mismatch_flagged" ? "Mismatch Flagged" : "Settlement Reconciled"}
+          </span>
+          <span className="rounded-full bg-white/15 px-2 py-0.5 text-blue-100">
+            Policy: {decision?.source || "deterministic"}
+          </span>
+        </div>
+
         {/* Language Switch */}
         <div className="mt-3 flex flex-wrap gap-1.5">
           {LANG_OPTIONS.map((l) => (
@@ -417,6 +440,18 @@ export const VendorView: React.FC<Props> = ({ vendorId, summary, clips, onRefres
               <span className="mt-1 text-xs font-bold">{recording ? "Listening..." : busy ? "Working..." : "SPEAK"}</span>
             </button>
 
+            {(recording || audioRecording) && (
+              <div className="flex h-6 items-end justify-center gap-1" aria-label="Live voice waveform">
+                {[12, 22, 16, 26, 18, 24, 14, 20, 15].map((h, idx) => (
+                  <span
+                    key={idx}
+                    className="w-1 rounded-full bg-paytm-cyan animate-bounce"
+                    style={{ height: `${h}px`, animationDelay: `${idx * 70}ms` }}
+                  />
+                ))}
+              </div>
+            )}
+
             <div className="flex flex-wrap justify-center gap-2">
               <button
                 onClick={handleToggleAudioUpload}
@@ -547,61 +582,145 @@ export const VendorView: React.FC<Props> = ({ vendorId, summary, clips, onRefres
         </div>
       )}
 
-      {/* 4 LARGE SUNLIGHT-READABLE LEDGER TILES */}
-      <div className="grid grid-cols-2 gap-3">
-        <div className="rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-200">
-          <p className="text-xs font-semibold text-slate-500">SALES TODAY</p>
-          <p className="mt-1 text-2xl font-extrabold text-paytm-navy">
-            {formatINR(summary?.today_ledger?.total_sales_inr)}
-          </p>
-          <p className="mt-1 text-xs text-slate-600">
-            Cash {formatINR(summary?.today_ledger?.cash_sales_inr)} · UPI {formatINR(summary?.today_ledger?.digital_sales_inr)}
-          </p>
-        </div>
-
-        <div className="rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-200">
-          <p className="text-xs font-semibold text-slate-500">PURCHASES</p>
-          <p className="mt-1 text-2xl font-extrabold text-slate-900">
-            {formatINR(summary?.today_ledger?.purchases_inr)}
-          </p>
-          <p className="mt-1 text-xs text-slate-500">
-            {latestClose?.extraction?.purchases?.map((p: any) => p.item).join(", ") || "Today's stock"}
-          </p>
-        </div>
-
-        <div className="rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-200">
-          <p className="text-xs font-semibold text-slate-500">SUPPLIER DUES</p>
-          <p className="mt-1 text-2xl font-extrabold text-orange-600">
-            {formatINR(summary?.today_ledger?.dues_inr)}
-          </p>
-          {(summary?.today_ledger?.dues_inr || 0) > 0 && (
-            <button
-              onClick={() => onJumpToTab("payments")}
-              className="mt-1 text-xs font-bold text-paytm-navy underline"
-            >
-              Propose Payment →
-            </button>
-          )}
-        </div>
-
-        <div
-          className={`rounded-2xl p-4 shadow-sm ring-1 ${
-            (gap?.cash_gap_inr || 0) > 0
-              ? "bg-rose-50 ring-rose-300"
-              : "bg-emerald-50 ring-emerald-300"
-          }`}
-        >
-          <p className="text-xs font-semibold text-slate-600">TOMORROW'S GAP</p>
-          <p
-            className={`mt-1 text-2xl font-extrabold ${
-              (gap?.cash_gap_inr || 0) > 0 ? "text-rose-700" : "text-emerald-700"
-            }`}
+      {/* 4 LARGE SUNLIGHT-READABLE LEDGER TILES (Dynamically Reordered by Typed Decision Layer) */}
+      <div className="space-y-2">
+        <div className="flex items-center justify-between px-1 text-[11px]">
+          <span className="font-bold text-slate-600">
+            Smart Card Order ({decision?.source || "deterministic"} · {decision?.latency_ms ?? 0}ms)
+          </span>
+          <button
+            onClick={() => setShowWhyFirst((v) => !v)}
+            className="font-bold text-paytm-navy underline hover:text-paytm-cyan"
           >
-            {(gap?.cash_gap_inr || 0) > 0 ? formatINR(gap.cash_gap_inr) : "₹0 Safe"}
-          </p>
-          <p className="mt-1 text-[11px] text-slate-600">
-            Restock ~{formatINR(gap?.tomorrow_restock_estimate_inr)} · Cash {formatINR(gap?.cash_in_hand_inr)}
-          </p>
+            {showWhyFirst ? "Hide scores" : "Why is this card first?"}
+          </button>
+        </div>
+
+        {showWhyFirst && decision && (
+          <div className="rounded-xl border border-paytm-cyan/40 bg-paytm-light/60 p-3 text-xs text-slate-800">
+            <div className="flex items-center justify-between font-bold text-paytm-navy">
+              <span>Typed Policy Scores ({decision.source})</span>
+              <span>Urgency: {decision.urgency_label.toUpperCase()} ({decision.next_step_urgency})</span>
+            </div>
+            <div className="mt-2 grid grid-cols-2 gap-1.5 font-mono text-[11px]">
+              {Object.entries(decision.card_scores || {}).map(([k, v]: any) => (
+                <div key={k} className="flex items-center justify-between rounded bg-white px-2 py-1">
+                  <span className="uppercase">{k}</span>
+                  <b>{Number(v).toFixed(2)}</b>
+                </div>
+              ))}
+            </div>
+            {decision.rationale_factors?.length > 0 && (
+              <ul className="mt-2 space-y-1 text-[11px] text-slate-700">
+                {decision.rationale_factors.map((f: any, idx: number) => (
+                  <li key={idx}>
+                    • <b>{f.feature}={String(f.value)}</b>: {f.effect} (+{f.weight_delta})
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
+
+        <div className="grid grid-cols-2 gap-3">
+          {(decision?.card_order || ["sales", "purchases", "dues", "gap"]).map((cardKey: string, idx: number) => {
+            const isTop = idx === 0 && (decision?.card_scores?.[cardKey] || 0) >= 0.5;
+            const highlightClass = isTop
+              ? "ring-2 ring-paytm-cyan shadow-md transition-all duration-300"
+              : "ring-1 ring-slate-200 shadow-sm transition-all duration-300";
+
+            if (cardKey === "sales") {
+              return (
+                <div key="sales" className={`rounded-2xl bg-white p-4 ${highlightClass}`}>
+                  <div className="flex items-center justify-between">
+                    <p className="text-xs font-semibold text-slate-500">SALES TODAY</p>
+                    {isTop && <span className="rounded bg-paytm-light px-1.5 py-0.5 text-[9px] font-extrabold text-paytm-navy">TOP</span>}
+                  </div>
+                  <p className="mt-1 text-2xl font-extrabold text-paytm-navy">
+                    {formatINR(summary?.today_ledger?.total_sales_inr)}
+                  </p>
+                  <p className="mt-1 text-xs text-slate-600">
+                    Cash {formatINR(summary?.today_ledger?.cash_sales_inr)} · UPI {formatINR(summary?.today_ledger?.digital_sales_inr)}
+                  </p>
+                </div>
+              );
+            }
+
+            if (cardKey === "purchases") {
+              return (
+                <div key="purchases" className={`rounded-2xl bg-white p-4 ${highlightClass}`}>
+                  <div className="flex items-center justify-between">
+                    <p className="text-xs font-semibold text-slate-500">PURCHASES</p>
+                    {isTop && <span className="rounded bg-paytm-light px-1.5 py-0.5 text-[9px] font-extrabold text-paytm-navy">TOP</span>}
+                  </div>
+                  <p className="mt-1 text-2xl font-extrabold text-slate-900">
+                    {formatINR(summary?.today_ledger?.purchases_inr)}
+                  </p>
+                  <p className="mt-1 text-xs text-slate-500">
+                    {latestClose?.extraction?.purchases?.map((p: any) => p.item).join(", ") || "Today's stock"}
+                  </p>
+                </div>
+              );
+            }
+
+            if (cardKey === "dues") {
+              return (
+                <div key="dues" className={`rounded-2xl bg-white p-4 ${highlightClass}`}>
+                  <div className="flex items-center justify-between">
+                    <p className="text-xs font-semibold text-slate-500">SUPPLIER DUES</p>
+                    {isTop && <span className="rounded bg-orange-100 px-1.5 py-0.5 text-[9px] font-extrabold text-orange-800">URGENT</span>}
+                  </div>
+                  <p className="mt-1 text-2xl font-extrabold text-orange-600">
+                    {formatINR(summary?.today_ledger?.dues_inr)}
+                  </p>
+                  {(summary?.today_ledger?.dues_inr || 0) > 0 && (
+                    <button
+                      onClick={() => onJumpToTab("payments")}
+                      className="mt-1 text-xs font-bold text-paytm-navy underline"
+                    >
+                      Propose Payment →
+                    </button>
+                  )}
+                </div>
+              );
+            }
+
+            // "gap" card with visual Cash-Gap Meter
+            const totalNeed = Math.max(1, (gap?.tomorrow_restock_estimate_inr || 1000) + (gap?.pending_dues_inr || 0));
+            const cashCovPct = Math.min(100, Math.round(((gap?.cash_in_hand_inr || 0) / totalNeed) * 100));
+            return (
+              <div
+                key="gap"
+                className={`rounded-2xl p-4 ${
+                  (gap?.cash_gap_inr || 0) > 0
+                    ? `bg-rose-50 ${isTop ? "ring-2 ring-rose-500 shadow-md" : "ring-1 ring-rose-300"}`
+                    : `bg-emerald-50 ${isTop ? "ring-2 ring-emerald-500 shadow-md" : "ring-1 ring-emerald-300"}`
+                }`}
+              >
+                <div className="flex items-center justify-between">
+                  <p className="text-xs font-semibold text-slate-600">TOMORROW'S GAP</p>
+                  {isTop && <span className="rounded bg-rose-600 px-1.5 py-0.5 text-[9px] font-extrabold text-white">PRIORITY</span>}
+                </div>
+                <p
+                  className={`mt-1 text-2xl font-extrabold ${
+                    (gap?.cash_gap_inr || 0) > 0 ? "text-rose-700" : "text-emerald-700"
+                  }`}
+                >
+                  {(gap?.cash_gap_inr || 0) > 0 ? formatINR(gap.cash_gap_inr) : "₹0 Safe"}
+                </p>
+                {/* Cash-Gap Coverage Meter */}
+                <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-white/80 ring-1 ring-slate-200">
+                  <div
+                    className={`h-full transition-all duration-500 ${cashCovPct < 100 ? "bg-rose-500" : "bg-emerald-500"}`}
+                    style={{ width: `${cashCovPct}%` }}
+                  />
+                </div>
+                <p className="mt-1 text-[10px] text-slate-600">
+                  Cash covers {cashCovPct}% of {formatINR(totalNeed)} need
+                </p>
+              </div>
+            );
+          })}
         </div>
       </div>
 
@@ -619,12 +738,20 @@ export const VendorView: React.FC<Props> = ({ vendorId, summary, clips, onRefres
 
           <p className="mt-2.5 text-base font-medium leading-relaxed">{nextStep.explanation_text}</p>
 
-          <button
-            onClick={() => speakText(nextStep.explanation_text, lang)}
-            className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-paytm-cyan py-3 text-sm font-extrabold text-paytm-navy shadow hover:bg-sky-300 active:scale-95"
-          >
-            <Volume2 className="h-5 w-5" /> Play Voice Readback
-          </button>
+          <div className="mt-4 flex gap-2">
+            <button
+              onClick={() => speakText(nextStep.explanation_text, lang)}
+              className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-paytm-cyan py-3 text-sm font-extrabold text-paytm-navy shadow hover:bg-sky-300 active:scale-95"
+            >
+              <Volume2 className="h-5 w-5" /> Voice Readback
+            </button>
+            <button
+              onClick={() => onJumpToTab("arena")}
+              className="flex items-center justify-center gap-1.5 rounded-xl bg-emerald-400 px-4 py-3 text-sm font-extrabold text-slate-950 shadow hover:bg-emerald-300 active:scale-95"
+            >
+              <Sparkles className="h-4 w-4" /> Test My Plan
+            </button>
+          </div>
 
           {/* Mock Partner Offer card (strictly labelled mock & partner-decided) */}
           {nextStep.show_mock_partner_offer && (

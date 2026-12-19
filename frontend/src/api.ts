@@ -110,6 +110,12 @@ export const api = {
       body: JSON.stringify({ question, language }),
     }),
 
-  // P2 Scenario Lab
+  // P2 Scenario Lab & Live Merchant Survival Arena
   scenarioLab: () => request<any>("/api/scenario-lab"),
+  arenaRun: (body: { seed: number; horizon_days: number; plans: string[]; shocks: any[] }) =>
+    request<any>("/api/arena/run", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  arenaSample: () => request<any>("/api/arena/sample"),
 };

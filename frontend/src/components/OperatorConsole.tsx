@@ -15,10 +15,11 @@ import { formatINR, playSoundboxChime } from "../speech";
 interface Props {
   vendorId: string;
   health: any;
+  summary: any;
   onRefresh: () => void;
 }
 
-export const OperatorConsole: React.FC<Props> = ({ vendorId, health, onRefresh }) => {
+export const OperatorConsole: React.FC<Props> = ({ vendorId, health, summary, onRefresh }) => {
   const [traces, setTraces] = useState<any[]>([]);
   const [selectedRunId, setSelectedRunId] = useState<string | null>(null);
   const [webhookAmt, setWebhookAmt] = useState("1150");
@@ -206,6 +207,69 @@ export const OperatorConsole: React.FC<Props> = ({ vendorId, health, onRefresh }
           </button>
         </div>
       </div>
+
+      {/* DECISION BRAIN PANEL (Live Typed Decision Policy Bar Chart) */}
+      {summary?.decision && (
+        <div className="rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-200">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="flex items-center gap-1.5 text-sm font-extrabold text-paytm-navy">
+              <Cpu className="h-4 w-4 text-paytm-cyan" /> Decision Brain — Live Typed Policy Scores
+            </h3>
+            <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold">
+              <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-emerald-900">
+                Source: {summary.decision.source} ({summary.decision.model_name})
+              </span>
+              <span className="rounded-full bg-slate-100 px-2.5 py-0.5 font-mono text-slate-700">
+                Latency: {summary.decision.latency_ms}ms
+              </span>
+              <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-amber-900">
+                Urgency: {summary.decision.urgency_label.toUpperCase()} ({summary.decision.next_step_urgency})
+              </span>
+            </div>
+          </div>
+
+          <div className="mt-3 grid gap-4 md:grid-cols-2">
+            {/* Bar chart of scores per card */}
+            <div className="space-y-2">
+              <p className="text-[11px] font-bold uppercase text-slate-500">Vendor Card Priority Scores</p>
+              {Object.entries(summary.decision.card_scores || {}).map(([card, score]: any) => {
+                const isTop = card === summary.decision.emphasized_card;
+                return (
+                  <div key={card} className="flex items-center gap-2 text-xs">
+                    <span className="w-24 font-mono font-bold uppercase text-slate-700">
+                      {card} {isTop ? "★" : ""}
+                    </span>
+                    <div className="h-3.5 flex-1 overflow-hidden rounded-full bg-slate-100">
+                      <div
+                        className={`h-full transition-all duration-500 ${isTop ? "bg-paytm-cyan" : "bg-paytm-navy/75"}`}
+                        style={{ width: `${Math.round(Number(score) * 100)}%` }}
+                      />
+                    </div>
+                    <span className="w-10 text-right font-mono font-bold text-slate-900">
+                      {Number(score).toFixed(2)}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Inputs & Rationale Factors */}
+            <div className="rounded-xl bg-slate-50 p-3 text-xs">
+              <p className="text-[11px] font-bold uppercase text-slate-500">Inputs & Factor Contributions</p>
+              <p className="mt-1 font-mono text-[10px] text-slate-600">
+                {JSON.stringify(summary.decision_inputs)}
+              </p>
+              <ul className="mt-2 space-y-1 text-[11px] text-slate-700">
+                {(summary.decision.rationale_factors || []).map((f: any, idx: number) => (
+                  <li key={idx}>
+                    • <b>{f.feature}={String(f.value)}</b> → {f.effect} (+{f.weight_delta})
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* AGENT TRACE VIEWER (Append-Only Audit Trail) */}
       <div className="grid gap-4 lg:grid-cols-3">

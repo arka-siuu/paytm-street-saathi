@@ -1,14 +1,17 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { Cpu, IndianRupee, ShieldCheck, Smartphone, Users } from "lucide-react";
+import { Compass, Cpu, Flame, IndianRupee, ShieldCheck, Smartphone, Users } from "lucide-react";
 import { api } from "./api";
 import { ConsentPartnerView } from "./components/ConsentPartnerView";
+import { GuidedTour, TOUR_STEPS } from "./components/GuidedTour";
 import { OperatorConsole } from "./components/OperatorConsole";
 import { PaymentsView } from "./components/PaymentsView";
 import { RolesAndLabView } from "./components/RolesAndLabView";
+import { SurvivalArena } from "./components/SurvivalArena";
 import { VendorView } from "./components/VendorView";
 
 const TABS = [
   { id: "vendor", label: "Vendor Screen", icon: Smartphone },
+  { id: "arena", label: "Survival Arena (50 Stalls)", icon: Flame },
   { id: "ops", label: "Operator Console (AI Brain)", icon: Cpu },
   { id: "consent", label: "Consent & Partner Inbox", icon: ShieldCheck },
   { id: "payments", label: "Supplier Payments", icon: IndianRupee },
@@ -22,6 +25,7 @@ export default function App() {
   const [summary, setSummary] = useState<any>(null);
   const [health, setHealth] = useState<any>(null);
   const [clips, setClips] = useState<any[]>([]);
+  const [tourStep, setTourStep] = useState<number | null>(null);
 
   const refresh = useCallback(async () => {
     try {
@@ -44,11 +48,17 @@ export default function App() {
     refresh();
   }, [refresh]);
 
+  const handleTourStep = (nextIdx: number) => {
+    setTourStep(nextIdx);
+    const step = TOUR_STEPS[nextIdx];
+    if (step) setActiveTab(step.tab);
+  };
+
   return (
     <div className="min-h-screen bg-slate-100">
       {/* Top Demo Navigation Bar */}
       <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/95 backdrop-blur">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-2.5">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-4 py-2.5">
           <div className="flex items-center gap-2.5">
             <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-paytm-navy text-xs font-black text-paytm-cyan">
               SS
@@ -61,9 +71,14 @@ export default function App() {
             </div>
           </div>
 
-          {/* Persona Switcher */}
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-bold text-slate-500">Vendor:</span>
+          {/* Persona Switcher + Guided Tour */}
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              onClick={() => handleTourStep(0)}
+              className="flex items-center gap-1 rounded-lg bg-paytm-light px-2.5 py-1.5 text-xs font-extrabold text-paytm-navy ring-1 ring-paytm-cyan/40 hover:bg-sky-100"
+            >
+              <Compass className="h-3.5 w-3.5" /> Guided Tour
+            </button>
             <select
               value={vendorId}
               onChange={(e) => setVendorId(e.target.value)}
@@ -119,8 +134,9 @@ export default function App() {
             onJumpToTab={setActiveTab}
           />
         )}
+        {activeTab === "arena" && <SurvivalArena />}
         {activeTab === "ops" && (
-          <OperatorConsole vendorId={vendorId} health={health} onRefresh={refresh} />
+          <OperatorConsole vendorId={vendorId} health={health} summary={summary} onRefresh={refresh} />
         )}
         {activeTab === "consent" && (
           <ConsentPartnerView
@@ -138,6 +154,14 @@ export default function App() {
         )}
         {activeTab === "roles" && <RolesAndLabView vendorId={vendorId} />}
       </main>
+
+      {tourStep !== null && (
+        <GuidedTour
+          stepIdx={tourStep}
+          onStepChange={handleTourStep}
+          onClose={() => setTourStep(null)}
+        />
+      )}
     </div>
   );
 }
