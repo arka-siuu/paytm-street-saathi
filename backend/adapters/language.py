@@ -572,6 +572,7 @@ def build_deterministic_explanation(
     restock = computed_numbers.get("tomorrow_restock_estimate_inr", 0)
     dues = computed_numbers.get("pending_dues_inr", 0)
     cash_hand = computed_numbers.get("cash_in_hand_inr", 0)
+    avail = computed_numbers.get("money_available_inr", cash_hand)
     set_aside = computed_numbers.get("suggested_set_aside_inr", 0)
     settled = computed_numbers.get("settlement_digital_inr", 0)
     claimed = computed_numbers.get("claimed_digital_inr", 0)
@@ -590,24 +591,24 @@ def build_deterministic_explanation(
     if next_step_type == "cover_cash_gap":
         templates = {
             "hi": (
-                f"{mismatch_note}कल के सामान (₹{restock}) और बाकी उधार (₹{dues}) के लिए आपके पास ₹{cash_hand} नकद है, "
-                f"यानी ₹{gap} कम पड़ सकते हैं। आज रात ₹{cash_hand} अलग रख लें। कमी के लिए पार्टनर का ऑफ़र देख सकते हैं, फ़ैसला पार्टनर करेगा।"
+                f"{mismatch_note}कल के सामान (₹{restock}) और बाकी उधार (₹{dues}) के लिए आपके पास ₹{avail} (नकद + Paytm) है, "
+                f"यानी ₹{gap} कम पड़ सकते हैं। आज की नकद और Paytm की रकम कल के सामान के लिए रखें। कमी के लिए पार्टनर का ऑफ़र देख सकते हैं, फ़ैसला पार्टनर करेगा।"
             ),
             "kn": (
-                f"{mismatch_note}ನಾಳೆಯ ಸಾಮಾನು (₹{restock}) ಮತ್ತು ಬಾಕಿ (₹{dues}) ಗೆ ನಿಮ್ಮ ಬಳಿ ₹{cash_hand} ನಗದು ಇದೆ, "
-                f"ಅಂದರೆ ₹{gap} ಕಡಿಮೆ ಆಗಬಹುದು. ಇಂದು ರಾತ್ರಿ ₹{cash_hand} ಪಕ್ಕಕ್ಕೆ ಇಡಿ. ಕೊರತೆಗೆ ಪಾರ್ಟ್ನರ್ ಆಫರ್ ನೋಡಬಹುದು, ನಿರ್ಧಾರ ಪಾರ್ಟ್ನರ್‌ದು."
+                f"{mismatch_note}ನಾಳೆಯ ಸಾಮಾನು (₹{restock}) ಮತ್ತು ಬಾಕಿ (₹{dues}) ಗೆ ನಿಮ್ಮ ಬಳಿ ₹{avail} (ನಗದು + Paytm) ಇದೆ, "
+                f"ಅಂದರೆ ₹{gap} ಕಡಿಮೆ ಆಗಬಹುದು. ಇಂದಿನ ನಗದು ಮತ್ತು Paytm ಹಣವನ್ನು ನಾಳೆಯ ಸಾಮಾನಿಗೆ ಇಡಿ. ಕೊರತೆಗೆ ಪಾರ್ಟ್ನರ್ ಆಫರ್ ನೋಡಬಹುದು, ನಿರ್ಧಾರ ಪಾರ್ಟ್ನರ್‌ದು."
             ),
             "ta": (
-                f"{mismatch_note}நாளைய சரக்கு (₹{restock}) மற்றும் பாக்கிக்கு (₹{dues}) உங்களிடம் ₹{cash_hand} ரொக்கம் உள்ளது, "
-                f"₹{gap} குறையலாம். இன்று இரவு ₹{cash_hand} தனியாக வையுங்கள். குறைக்கு பார்ட்னர் ஆஃபரைப் பார்க்கலாம், முடிவு பார்ட்னருடையது."
+                f"{mismatch_note}நாளைய சரக்கு (₹{restock}) மற்றும் பாக்கிக்கு (₹{dues}) உங்களிடம் ₹{avail} (ரொக்கம் + Paytm) உள்ளது, "
+                f"₹{gap} குறையலாம். இன்றைய ரொக்கமும் Paytm பணமும் நாளைய சரக்குக்கு வையுங்கள். குறைக்கு பார்ட்னர் ஆஃபரைப் பார்க்கலாம், முடிவு பார்ட்னருடையது."
             ),
             "te": (
-                f"{mismatch_note}రేపటి సరుకు (₹{restock}) మరియు బాకీ (₹{dues}) కోసం మీ దగ్గర ₹{cash_hand} నగదు ఉంది, "
-                f"₹{gap} తక్కువ పడవచ్చు. ఈ రాత్రి ₹{cash_hand} పక్కన పెట్టండి. లోటుకు పార్ట్‌నర్ ఆఫర్ చూడవచ్చు, నిర్ణయం పార్ట్‌నర్‌దే."
+                f"{mismatch_note}రేపటి సరుకు (₹{restock}) మరియు బాకీ (₹{dues}) కోసం మీ దగ్గర ₹{avail} (నగదు + Paytm) ఉంది, "
+                f"₹{gap} తక్కువ పడవచ్చు. ఈ రోజు నగదు, Paytm డబ్బు రేపటి సరుకు కోసం ఉంచండి. లోటుకు పార్ట్‌నర్ ఆఫర్ చూడవచ్చు, నిర్ణయం పార్ట్‌నర్‌దే."
             ),
             "en": (
-                f"{mismatch_note}Tomorrow's stock (₹{restock}) and dues (₹{dues}) need more than your ₹{cash_hand} cash, "
-                f"so you may be ₹{gap} short. Set aside ₹{cash_hand} tonight. You can look at a partner offer for the shortfall; the partner decides."
+                f"{mismatch_note}Tomorrow's stock (₹{restock}) and dues (₹{dues}) need more than your ₹{avail} (cash + Paytm), "
+                f"so you may be ₹{gap} short. Keep today's cash and Paytm money for tomorrow's stock. You can look at a partner offer for the shortfall; the partner decides."
             ),
         }
         return templates[lang]
@@ -624,11 +625,11 @@ def build_deterministic_explanation(
 
     # Default: set_aside_savings
     templates = {
-        "hi": f"{mismatch_note}आज का हिसाब ठीक है। कल के सामान (₹{restock}) के लिए ₹{cash_hand} काफ़ी है। अगला कदम: आज रात ₹{set_aside} बचत के लिए अलग रखें।",
-        "kn": f"{mismatch_note}ಇಂದಿನ ಲೆಕ್ಕ ಚೆನ್ನಾಗಿದೆ. ನಾಳೆಯ ಸಾಮಾನಿಗೆ (₹{restock}) ₹{cash_hand} ಸಾಕು. ಮುಂದಿನ ಹೆಜ್ಜೆ: ಇಂದು ರಾತ್ರಿ ₹{set_aside} ಉಳಿತಾಯಕ್ಕೆ ಪಕ್ಕಕ್ಕೆ ಇಡಿ.",
-        "ta": f"{mismatch_note}இன்றைய கணக்கு நன்றாக உள்ளது. நாளைய சரக்குக்கு (₹{restock}) ₹{cash_hand} போதும். அடுத்த படி: இன்று இரவு ₹{set_aside} சேமிப்புக்காக தனியாக வையுங்கள்.",
-        "te": f"{mismatch_note}ఈ రోజు లెక్క బాగుంది. రేపటి సరుకుకు (₹{restock}) ₹{cash_hand} సరిపోతుంది. తదుపరి అడుగు: ఈ రాత్రి ₹{set_aside} పొదుపు కోసం పక్కన పెట్టండి.",
-        "en": f"{mismatch_note}Today's accounts look fine. ₹{cash_hand} covers tomorrow's stock (₹{restock}). Next step: set aside ₹{set_aside} tonight as savings.",
+        "hi": f"{mismatch_note}आज का हिसाब ठीक है। कल के सामान (₹{restock}) के लिए ₹{avail} काफ़ी है। अगला कदम: आज रात ₹{set_aside} बचत के लिए अलग रखें।",
+        "kn": f"{mismatch_note}ಇಂದಿನ ಲೆಕ್ಕ ಚೆನ್ನಾಗಿದೆ. ನಾಳೆಯ ಸಾಮಾನಿಗೆ (₹{restock}) ₹{avail} ಸಾಕು. ಮುಂದಿನ ಹೆಜ್ಜೆ: ಇಂದು ರಾತ್ರಿ ₹{set_aside} ಉಳಿತಾಯಕ್ಕೆ ಪಕ್ಕಕ್ಕೆ ಇಡಿ.",
+        "ta": f"{mismatch_note}இன்றைய கணக்கு நன்றாக உள்ளது. நாளைய சரக்குக்கு (₹{restock}) ₹{avail} போதும். அடுத்த படி: இன்று இரவு ₹{set_aside} சேமிப்புக்காக தனியாக வையுங்கள்.",
+        "te": f"{mismatch_note}ఈ రోజు లెక్క బాగుంది. రేపటి సరుకుకు (₹{restock}) ₹{avail} సరిపోతుంది. తదుపరి అడుగు: ఈ రాత్రి ₹{set_aside} పొదుపు కోసం పక్కన పెట్టండి.",
+        "en": f"{mismatch_note}Today's accounts look fine. ₹{avail} covers tomorrow's stock (₹{restock}). Next step: set aside ₹{set_aside} tonight as savings.",
     }
     return templates[lang]
 
@@ -663,7 +664,7 @@ def generate_validated_explanation(
 
     system_prompt = (
         "You are Paytm Street Saathi's voice coach for Indian street food vendors. "
-        "Write ONE short, plain instruction (at most 2 short sentences, under 30 words) telling the vendor the single next step named in next_step_type: cover_cash_gap = say tomorrow's stock and dues need more cash than they have, so they may be short by cash_gap_inr, and tell them to keep cash_in_hand_inr aside tonight; pay_due = tell them to review paying the supplier pending_dues_inr; set_aside_savings = tell them to put suggested_set_aside_inr aside tonight. No greeting, no sign-off, no app or brand names, no advice beyond that step, mention at most 3 numbers. Use the vendor's language, in that language's own script (Devanagari for Hindi, Kannada script, Tamil script, Telugu script; Latin only for English). Write every amount as Western digits with the ₹ sign, e.g. ₹577. Keep the brand name Paytm in Latin letters. "
+        "Write ONE short, plain instruction (at most 2 short sentences, under 30 words) telling the vendor the single next step named in next_step_type: cover_cash_gap = say tomorrow's stock and dues need total_needed_inr but they have money_available_inr (cash plus Paytm), so they may be short by cash_gap_inr, and tell them to keep today's cash and Paytm money for tomorrow's stock; pay_due = tell them to review paying the supplier pending_dues_inr; set_aside_savings = tell them to put suggested_set_aside_inr aside tonight. No greeting, no sign-off, no app or brand names, no advice beyond that step, mention at most 3 numbers. Use the vendor's language, in that language's own script (Devanagari for Hindi, Kannada script, Tamil script, Telugu script; Latin only for English). Write every amount as Western digits with the ₹ sign, e.g. ₹577. Keep the brand name Paytm in Latin letters. "
         "ABSOLUTE RULES:\n"
         "1. You MUST ONLY use numbers from the supplied JSON object. NEVER compute, round, add, or introduce ANY other number.\n"
         "2. NEVER use the words 'approved', 'eligible', 'guaranteed', or 'sanctioned'. If mentioning a partner offer, say that the partner decides.\n"

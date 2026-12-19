@@ -37,6 +37,7 @@ CREATE TABLE IF NOT EXISTS zone_item_stats (
     avg_sales_per_day_inr INTEGER NOT NULL,
     best_hours TEXT NOT NULL,
     start_cost_inr INTEGER NOT NULL,
+    typical_margin_pct INTEGER,
     source TEXT NOT NULL, -- 'sample' in the demo; 'pooled_ledger' in production
     PRIMARY KEY (cluster_id, item_key)
 );
@@ -58,6 +59,23 @@ ITEM_ALIASES: dict[str, list[str]] = {
 
 def ensure_tables(conn: sqlite3.Connection) -> None:
     conn.executescript(SCHEMA)
+    cols = {r["name"] for r in conn.execute("PRAGMA table_info(zone_item_stats)")}
+    if "typical_margin_pct" not in cols:
+        conn.execute("ALTER TABLE zone_item_stats ADD COLUMN typical_margin_pct INTEGER")
+
+
+def vendor_margin_pct(conn: sqlite3.Connection, vendor_id: str, ref: date, days: int = 7) -> int | None:
+    """The vendor's own margin over the last week, from the ledger: (earned - spent) / earned."""
+    since = (ref - timedelta(days=days - 1)).isoformat()
+    r = conn.execute(
+        """SELECT SUM(CASE WHEN entry_type='sale' AND is_authoritative=1 THEN amount_inr ELSE 0 END) earned,
+                  SUM(CASE WHEN entry_type='purchase' THEN amount_inr ELSE 0 END) spent
+           FROM ledger_entries WHERE vendor_id = ? AND entry_date >= ?""",
+        (vendor_id, since),
+    ).fetchone()
+    if not r or not r["earned"]:
+        return None
+    return round(100 * (r["earned"] - (r["spent"] or 0)) / r["earned"])
 
 
 def item_key(item: str) -> str:
@@ -138,6 +156,7 @@ def due_followups(conn: sqlite3.Connection, vendor_id: str, ref: date | None = N
                 "said_on": r["said_on"],
                 "days_ago": age,
                 "zone": zone_stats(conn, vendor["cluster_id"], r["item_key"]) if vendor else None,
+                "your_margin_pct": vendor_margin_pct(conn, vendor_id, ref),
             }
         )
     return out
@@ -170,16 +189,16 @@ def age_for_demo(conn: sqlite3.Connection, vendor_id: str, days: int) -> int:
 
 # Sample pooled numbers for the demo, labelled source='sample' and shown as "sample data" on screen.
 SAMPLE_ZONE_STATS = [
-    # cluster, item, businesses pooled, stalls selling it, avg sales/day, best hours, start cost
-    ("blr_koramangala_01", "chhole_kulche", 214, 18, 620, "8–11 am", 1500),
-    ("blr_koramangala_01", "momos", 214, 27, 540, "5–9 pm", 2200),
-    ("blr_koramangala_01", "manchurian", 214, 22, 480, "6–10 pm", 900),
-    ("blr_hsr_02", "bajji", 286, 31, 460, "4–7 pm", 800),
-    ("blr_hsr_02", "chhole_kulche", 286, 9, 580, "8–11 am", 1500),
-    ("blr_btm_04", "egg_rice", 159, 24, 510, "7–11 pm", 1200),
-    ("blr_btm_04", "chhole_kulche", 159, 6, 540, "8–11 am", 1500),
-    ("blr_indiranagar_03", "dosa", 341, 40, 700, "7–10 am", 2500),
-    ("blr_indiranagar_03", "chhole_kulche", 341, 12, 650, "8–11 am", 1500),
+    # cluster, item, businesses pooled, stalls selling it, avg sales/day, best hours, start cost, typical margin %
+    ("blr_koramangala_01", "chhole_kulche", 214, 18, 620, "8–11 am", 1500, 48),
+    ("blr_koramangala_01", "momos", 214, 27, 540, "5–9 pm", 2200, 52),
+    ("blr_koramangala_01", "manchurian", 214, 22, 480, "6–10 pm", 900, 45),
+    ("blr_hsr_02", "bajji", 286, 31, 460, "4–7 pm", 800, 55),
+    ("blr_hsr_02", "chhole_kulche", 286, 9, 580, "8–11 am", 1500, 47),
+    ("blr_btm_04", "egg_rice", 159, 24, 510, "7–11 pm", 1200, 42),
+    ("blr_btm_04", "chhole_kulche", 159, 6, 540, "8–11 am", 1500, 46),
+    ("blr_indiranagar_03", "dosa", 341, 40, 700, "7–10 am", 2500, 50),
+    ("blr_indiranagar_03", "chhole_kulche", 341, 12, 650, "8–11 am", 1500, 49),
 ]
 
 
@@ -187,7 +206,9 @@ def seed_demo(conn: sqlite3.Connection, ref: date) -> None:
     ensure_tables(conn)
     conn.execute("DELETE FROM zone_item_stats")
     conn.executemany(
-        "INSERT INTO zone_item_stats VALUES (?, ?, ?, ?, ?, ?, ?, 'sample')", SAMPLE_ZONE_STATS
+        "INSERT INTO zone_item_stats (cluster_id, item_key, businesses, stalls_selling, avg_sales_per_day_inr, best_hours,"
+        " start_cost_inr, typical_margin_pct, source) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'sample')",
+        SAMPLE_ZONE_STATS,
     )
     conn.execute("DELETE FROM vendor_intents")
     # Design doc screen 5: Lakshmi said she might add evening bajji three days ago.

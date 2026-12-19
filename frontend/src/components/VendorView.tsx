@@ -87,7 +87,6 @@ export const VendorView: React.FC<Props> = ({ vendorId, summary, clips, onRefres
       .then((r) => {
         if (!live) return;
         setConsentScript(r.script_text);
-        prefetchVoice(r.script_text, lang);
       })
       .catch(() => undefined);
     return () => {
@@ -638,7 +637,9 @@ export const VendorView: React.FC<Props> = ({ vendorId, summary, clips, onRefres
                   [t.avgSales, formatINR(n.zone.avg_sales_per_day_inr)],
                   [t.bestHours, n.zone.best_hours],
                   [t.startCost, `~${formatINR(n.zone.start_cost_inr)}`],
-                ] as const).map(([k, v]) => (
+                  ...(n.your_margin_pct != null ? [[t.yourMargin, `${n.your_margin_pct}%`]] : []),
+                  ...(n.zone.typical_margin_pct != null ? [[t.itemMargin, `~${n.zone.typical_margin_pct}%`]] : []),
+                ] as [string, string][]).map(([k, v]) => (
                   <div key={k} className="flex justify-between gap-2">
                     <span className="text-slate-700">{k}</span>
                     <span className="font-extrabold text-slate-900">{v}</span>

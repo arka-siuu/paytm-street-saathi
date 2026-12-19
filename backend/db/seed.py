@@ -111,6 +111,15 @@ PERSONAS: list[dict[str, Any]] = [
 ]
 
 
+# How each stall's daily purchases usually split (for the 14-day history only).
+PURCHASE_SPLIT = {
+    "vendor_ramesh": [("potato & chana", 0.35), ("oil", 0.25), ("onion & veg", 0.2), ("gas", 0.2)],
+    "vendor_lakshmi": [("milk", 0.4), ("tea & sugar", 0.2), ("besan & oil", 0.25), ("gas", 0.15)],
+    "vendor_selvi": [("rice & batter", 0.4), ("coconut & veg", 0.25), ("oil", 0.15), ("gas", 0.2)],
+    "vendor_farid": [("chicken", 0.45), ("rice", 0.25), ("spices & oil", 0.15), ("gas", 0.15)],
+}
+
+
 def seed_database(db_path: Path | None = None, reset: bool = False, reference_date: date | None = None) -> dict[str, Any]:
     path = db_path or get_settings().database_path
     if reset and path.exists():
@@ -254,15 +263,20 @@ def seed_database(db_path: Path | None = None, reset: bool = False, reference_da
                     """,
                     (f"le_dig_{p['id']}_{day_str}", p["id"], day_str, digital_amt, now_iso),
                 )
-                # Purchases
-                conn.execute(
-                    """
-                    INSERT INTO ledger_entries (id, vendor_id, close_id, entry_date, entry_type, mode, item_or_counterparty, amount_inr, direction, source, confidence, is_authoritative, created_at)
-                    VALUES (?, ?, NULL, ?, 'purchase', 'cash', 'daily_ingredients_restock', ?, NULL, 'spoken', 0.91, 1, ?)
-                    """,
-                    (f"le_pur_{p['id']}_{day_str}", p["id"], day_str, purchase_amt, now_iso),
-                )
-                total_ledger_rows += 3
+                # Purchases, split into the stall's usual items (same daily total)
+                split = PURCHASE_SPLIT.get(p["id"], [("ingredients", 1.0)])
+                left = purchase_amt
+                for k, (item, share) in enumerate(split):
+                    amt = left if k == len(split) - 1 else int(round(purchase_amt * share))
+                    left -= amt
+                    conn.execute(
+                        """
+                        INSERT INTO ledger_entries (id, vendor_id, close_id, entry_date, entry_type, mode, item_or_counterparty, amount_inr, direction, source, confidence, is_authoritative, created_at)
+                        VALUES (?, ?, NULL, ?, 'purchase', 'cash', ?, ?, NULL, 'spoken', 0.91, 1, ?)
+                        """,
+                        (f"le_pur_{p['id']}_{day_str}_{k}", p["id"], day_str, item, amt, now_iso),
+                    )
+                total_ledger_rows += 2 + len(split)
 
             # Seed TODAY's Paytm settlement record (read-only authoritative source!)
             today_str = today.isoformat()

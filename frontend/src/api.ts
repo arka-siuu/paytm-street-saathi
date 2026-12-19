@@ -52,6 +52,9 @@ export const api = {
     request<any>(`/api/vendors/${vendorId}/intents/${intentId}`, { method: "POST", body: JSON.stringify({ status }) }),
   ageIntents: (vendorId: string, days = 3) =>
     request<any>(`/api/demo/intents/age?vendor_id=${vendorId}&days=${days}`, { method: "POST" }),
+  modelBoard: () => request<any>("/api/ops/model-board"),
+  zoneAnalytics: () => request<any>("/api/analytics/zones"),
+  dataSchema: () => request<any[]>("/api/analytics/schema"),
   probeProviders: () => request<any>("/api/ops/providers/probe?role=ops", { method: "POST" }),
 
   // Consent

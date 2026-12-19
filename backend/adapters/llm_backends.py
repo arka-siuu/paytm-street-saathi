@@ -189,6 +189,11 @@ def _timed(provider: str, fn):
 
 _TTS_CACHE: dict[tuple[str, str], bytes] = {}
 _TTS_LOCK = threading.Lock()
+_TTS_USAGE = {"clips": 0, "audio_seconds": 0.0}
+
+
+def tts_usage() -> dict[str, float]:
+    return dict(_TTS_USAGE)
 TTS_STYLE = {
     "hi": "Speak gently and warmly, like a friendly neighbour, in natural everyday Hindi",
     "kn": "Speak gently and warmly, like a friendly neighbour, in natural Kannada",
@@ -204,6 +209,17 @@ def gemini_tts_wav(text: str, lang: str = "hi", voice: str = "Kore", timeout_s: 
     with _TTS_LOCK:
         if key in _TTS_CACHE:
             return _TTS_CACHE[key]
+    # Disk cache: the free tier allows ~10 voice clips a day, so a sentence is generated once and kept.
+    import hashlib
+    from pathlib import Path
+
+    cache_dir = Path(__file__).resolve().parents[2] / "data" / "tts_cache"
+    cache_file = cache_dir / (hashlib.sha256(f"{lang}|{voice}|{text}".encode()).hexdigest()[:24] + ".wav")
+    if cache_file.exists():
+        wav = cache_file.read_bytes()
+        with _TTS_LOCK:
+            _TTS_CACHE[key] = wav
+        return wav
     settings = get_settings()
     if not settings.google_api_key:
         raise RuntimeError("Gemini key not configured")
@@ -234,6 +250,13 @@ def gemini_tts_wav(text: str, lang: str = "hi", voice: str = "Kore", timeout_s: 
         w.setframerate(24000)
         w.writeframes(pcm)
     wav = buf.getvalue()
+    _TTS_USAGE["clips"] += 1
+    _TTS_USAGE["audio_seconds"] += len(pcm) / 48000  # 24 kHz, 16-bit mono
+    try:
+        cache_dir.mkdir(parents=True, exist_ok=True)
+        cache_file.write_bytes(wav)
+    except OSError:
+        pass
     with _TTS_LOCK:
         if len(_TTS_CACHE) > 64:
             _TTS_CACHE.pop(next(iter(_TTS_CACHE)))

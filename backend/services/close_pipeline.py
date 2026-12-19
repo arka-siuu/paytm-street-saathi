@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+import re
 import time
 import uuid
 from datetime import date
@@ -16,6 +17,7 @@ from backend.adapters.language import (
     EXPLAIN_PROMPT_VERSION,
     PROMPT_VERSION,
     cash_check_question,
+    normalize_spoken_numbers,
     extract_close_record,
     generate_validated_explanation,
     transcribe_audio_bytes,
@@ -201,6 +203,19 @@ def run_voice_close(
     total_cost += ext_meta.cost_inr
     provider_used = ext_meta.provider
 
+    # If the model still has no cash figure after the vendor answered, read it straight from the answer
+    # (deterministic parser) instead of treating cash as zero.
+    if followup_answer and extraction.cash_sales_inr is None:
+        from backend.adapters.language import deterministic_extract_close
+
+        fb, _ = deterministic_extract_close(mask_pii(followup_answer, known_names=known_names).masked_text, lang)
+        if fb.cash_sales_inr is None:
+            nums = [int(n) for n in re.findall(r"\d+", normalize_spoken_numbers(followup_answer).replace(",", ""))]
+            if extraction.followup_field in (None, "cash_sales", "cash_sales_inr") and len(nums) == 1:
+                fb.cash_sales_inr = nums[0]
+        if fb.cash_sales_inr is not None:
+            extraction.cash_sales_inr = fb.cash_sales_inr
+
     # Enforce at most ONE follow-up per close: if followup_answer was already provided, clear needs_followup
     if followup_answer:
         extraction.needs_followup = False
@@ -305,6 +320,8 @@ def run_voice_close(
         "purchases_total_inr": purchases_total,
         "pending_dues_inr": pending_dues,
         "cash_in_hand_inr": gap["cash_in_hand_inr"],
+        "money_available_inr": gap["money_available_inr"],
+        "total_needed_inr": gap["total_needed_inr"],
         "tomorrow_restock_estimate_inr": gap["tomorrow_restock_estimate_inr"],
         "cash_gap_inr": gap["cash_gap_inr"],
         "suggested_set_aside_inr": gap["suggested_set_aside_inr"],

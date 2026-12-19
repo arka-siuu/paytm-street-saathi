@@ -46,11 +46,11 @@ def test_seed_creates_4_personas_and_14_days_history(seeded_db: Path) -> None:
         ).fetchone()
         assert today_stl["amount_inr"] == 1150
 
-        # Selvi missed last 2 days -> 12 days of ledger entries * 3 = 36 rows
+        # Selvi missed last 2 days -> 12 days * (cash + digital + 4 purchase lines) = 72 rows
         selvi_entries = conn.execute(
             "SELECT COUNT(*) AS c FROM ledger_entries WHERE vendor_id = 'vendor_selvi'"
         ).fetchone()["c"]
-        assert selvi_entries == 36
+        assert selvi_entries == 72
 
 
 def test_consent_lifecycle_and_audit(seeded_db: Path) -> None:

@@ -644,6 +644,32 @@ def get_single_trace(run_id: str) -> dict[str, Any]:
         return trace
 
 
+@app.get("/api/ops/model-board")
+def ops_model_board() -> dict[str, Any]:
+    """Every model the product uses: up or down, latency, calls and estimated cost so far."""
+    from backend.services import analytics
+
+    with get_conn() as conn:
+        return analytics.model_board(conn)
+
+
+@app.get("/api/analytics/zones")
+def analytics_zones() -> dict[str, Any]:
+    """Paytm view (design doc section 7): businesses by zone, habit funnel, where money goes, open intents."""
+    from backend.services import analytics
+
+    with get_conn() as conn:
+        return analytics.zone_analytics(conn)
+
+
+@app.get("/api/analytics/schema")
+def analytics_schema() -> list[dict[str, Any]]:
+    from backend.services import analytics
+
+    with get_conn() as conn:
+        return analytics.data_schema(conn)
+
+
 @app.get("/api/ops/budget")
 def ops_budget() -> dict[str, Any]:
     with get_conn() as conn:

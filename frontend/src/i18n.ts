@@ -68,6 +68,8 @@ type Strings = {
   avgSales: string;
   bestHours: string;
   startCost: string;
+  yourMargin: string;
+  itemMargin: string;
   sampleData: string;
   notNow: string;
   willTry: string;
@@ -135,6 +137,8 @@ export const T: Record<Lang, Strings> = {
     avgSales: "औसत बिक्री / दिन",
     bestHours: "सबसे अच्छा समय",
     startCost: "शुरू करने का अंदाज़न ख़र्च",
+    yourMargin: "आपका मुनाफ़ा (7 दिन)",
+    itemMargin: "इसमें आम मुनाफ़ा",
     sampleData: "नमूना डेटा",
     notNow: "अभी नहीं",
     willTry: "कोशिश करूँगा",
@@ -200,6 +204,8 @@ export const T: Record<Lang, Strings> = {
     avgSales: "ಸರಾಸರಿ ಮಾರಾಟ / ದಿನ",
     bestHours: "ಉತ್ತಮ ಸಮಯ",
     startCost: "ಶುರು ಮಾಡಲು ಅಂದಾಜು ಖರ್ಚು",
+    yourMargin: "ನಿಮ್ಮ ಲಾಭ (7 ದಿನ)",
+    itemMargin: "ಇದರಲ್ಲಿ ಸಾಮಾನ್ಯ ಲಾಭ",
     sampleData: "ಮಾದರಿ ಡೇಟಾ",
     notNow: "ಈಗ ಬೇಡ",
     willTry: "ಪ್ರಯತ್ನಿಸುತ್ತೇನೆ",
@@ -265,6 +271,8 @@ export const T: Record<Lang, Strings> = {
     avgSales: "சராசரி விற்பனை / நாள்",
     bestHours: "சிறந்த நேரம்",
     startCost: "தொடங்க தோராய செலவு",
+    yourMargin: "உங்கள் லாபம் (7 நாள்)",
+    itemMargin: "இதில் வழக்கமான லாபம்",
     sampleData: "மாதிரி தரவு",
     notNow: "இப்போது வேண்டாம்",
     willTry: "முயற்சிக்கிறேன்",
@@ -330,6 +338,8 @@ export const T: Record<Lang, Strings> = {
     avgSales: "సగటు అమ్మకం / రోజు",
     bestHours: "మంచి సమయం",
     startCost: "మొదలుపెట్టడానికి అంచనా ఖర్చు",
+    yourMargin: "మీ లాభం (7 రోజులు)",
+    itemMargin: "దీనిలో సాధారణ లాభం",
     sampleData: "నమూనా డేటా",
     notNow: "ఇప్పుడు కాదు",
     willTry: "ప్రయత్నిస్తాను",
@@ -395,6 +405,8 @@ export const T: Record<Lang, Strings> = {
     avgSales: "Avg sales / day",
     bestHours: "Best hours",
     startCost: "Estimated start cost",
+    yourMargin: "Your margin (7 days)",
+    itemMargin: "Typical margin for it",
     sampleData: "sample data",
     notNow: "Not now",
     willTry: "I'll try it",
