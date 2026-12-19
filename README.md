@@ -6,10 +6,14 @@ A street food vendor speaks a 30-second daily closing note in code-mixed speech 
 
 ## One-Command Setup
 ```powershell
-# 1. Copy environment template and set GOOGLE_API_KEY (and optional SARVAM_API_KEY)
-Copy-Item .env.example .env
+# 1. Copy environment template and set GOOGLE_API_KEY (and optional SARVAM_API_KEY).
+#    backend/config.py loads .env automatically; real environment variables take precedence.
+Copy-Item .env.example .env        # bash: cp .env.example .env
 
-# 2. Install frontend dependencies and build static bundle
+# 2. Create a virtualenv and install backend dependencies
+python -m venv .venv; .venv\Scripts\pip install -r requirements.txt   # bash: .venv/bin/pip install -r requirements.txt
+
+# 3. Install frontend dependencies and build static bundle
 cd frontend; npm install; npm run build; cd ..
 ```
 

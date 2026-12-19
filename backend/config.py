@@ -1,4 +1,8 @@
-"""Application configuration loaded exclusively from environment variables."""
+"""Application configuration loaded from environment variables.
+
+A `.env` file at the repo root is read once at import time. Variables already
+set in the real environment always win over values in `.env`.
+"""
 
 from __future__ import annotations
 
@@ -7,6 +11,29 @@ from dataclasses import dataclass
 from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent.parent
+
+
+def load_env_file(path: Path = BASE_DIR / ".env") -> None:
+    """Minimal .env loader (KEY=VALUE lines, '#' comments, optional quotes)."""
+    if not path.is_file():
+        return
+    for raw in path.read_text(encoding="utf-8").splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        if line.startswith("export "):
+            line = line[len("export "):]
+        key, _, value = line.partition("=")
+        key, value = key.strip(), value.strip()
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in "'\"":
+            value = value[1:-1]
+        elif " #" in value:
+            value = value.split(" #", 1)[0].rstrip()
+        if key and key not in os.environ:
+            os.environ[key] = value
+
+
+load_env_file()
 
 
 @dataclass(frozen=True)

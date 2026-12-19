@@ -1,0 +1,8 @@
+# Backend runtime
+fastapi>=0.168
+pydantic>=2.14
+httpx>=0.29
+uvicorn>=0.58
+
+# Tests
+pytest>=9.2
