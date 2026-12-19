@@ -43,6 +43,11 @@ export const api = {
 
   providerStats: () => request<any>("/api/ops/providers"),
   modelCard: () => request<any>("/api/ops/models"),
+  insights: () => request<any>("/api/insights"),
+  setLearningLoop: (enabled: boolean) =>
+    request<any>("/api/settings/learning-loop?role=ops", { method: "POST", body: JSON.stringify({ enabled }) }),
+  learningReplay: () => request<any>("/api/insights/learning/replay", { method: "POST" }),
+  tts: (text: string) => request<any>("/api/tts", { method: "POST", body: JSON.stringify({ text }) }),
   probeProviders: () => request<any>("/api/ops/providers/probe?role=ops", { method: "POST" }),
 
   // Consent

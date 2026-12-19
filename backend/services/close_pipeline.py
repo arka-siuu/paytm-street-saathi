@@ -10,6 +10,7 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
+from backend.services import learning
 from backend.adapters.decision import DecisionAdapter, DecisionState
 from backend.adapters.language import (
     EXPLAIN_PROMPT_VERSION,
@@ -122,15 +123,20 @@ def run_voice_close(
     provider_used = provider_override or get_settings().llm_provider
 
     # 5. STT + Immediate Audio Deletion (Non-negotiable #4)
+    stt_model_used: str | None = None
     if audio_bytes is not None:
         settings = get_settings()
         settings.tmp_audio_dir.mkdir(parents=True, exist_ok=True)
         tmp_path = settings.tmp_audio_dir / f"{uuid.uuid4().hex}.audio"
         tmp_path.write_bytes(audio_bytes)
         try:
+            stt_row = conn.execute("SELECT value FROM system_settings WHERE key = 'stt_provider'").fetchone()
             transcript_text, stt_confidence, stt_meta = transcribe_audio_bytes(
-                audio_bytes, audio_mime_type, language=lang
+                audio_bytes, audio_mime_type, language=lang,
+                provider_override=stt_row["value"] if stt_row else None,
+                vocab_terms=learning.learned_terms(conn) if learning.is_enabled(conn) else [],
             )
+            stt_model_used = stt_meta.model
             total_cost += stt_meta.cost_inr
             append_step(
                 conn, run_id, seq=seq, stage="stt", tool="language_adapter_stt",
@@ -440,6 +446,9 @@ def run_voice_close(
             """,
             (f"trg_{uuid.uuid4().hex[:10]}", vendor_id, close_id, trg["rule_id"], json.dumps(trg["inputs"]), trg["decision"], trg["message"], now_iso),
         )
+
+    # Learning loop (opt-in from the Operator Console): learn item/supplier words, log corrections.
+    learning.record_close(conn, vendor_id, extraction.model_dump(), followup_answer, stt_model_used, mask_res.masked_text)
 
     outcome = "asked" if extraction.needs_followup else "done"
     finish_run(conn, run_id, outcome=outcome, total_cost_inr=round(total_cost, 6), close_id=close_id)

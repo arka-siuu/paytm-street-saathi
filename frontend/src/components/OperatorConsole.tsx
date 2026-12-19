@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { api } from "../api";
 import { TrainedModelPanel } from "./TrainedModelPanel";
+import { AIInsightsPanel } from "./AIInsightsPanel";
 import { ProviderHealthPanel } from "./ProviderHealthPanel";
 import { formatINR, playSoundboxChime } from "../speech";
 
@@ -211,6 +212,8 @@ export const OperatorConsole: React.FC<Props> = ({ vendorId, health, summary, on
           </button>
         </div>
       </div>
+
+      <AIInsightsPanel health={health} onRefresh={onRefresh} />
 
       <TrainedModelPanel />
 

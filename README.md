@@ -49,3 +49,27 @@ python -m pytest tests/ -v
 - [docs/DECISIONS.md](docs/DECISIONS.md) — Tech stack justification & flagged document conflicts
 - [docs/CASE_STUDY.md](docs/CASE_STUDY.md) — Final-round case study with measured accuracy, cost, and facts-vs-assumptions table
 - [docs/BACKUP_RECORDING_CHECKLIST.md](docs/BACKUP_RECORDING_CHECKLIST.md) — Stage resilience & rehearsal checklist
+
+## On-device models (optional)
+
+The Operator Console's **AI Insights** panel shows three models that run on the laptop CPU:
+
+| Role | Model | Size |
+|---|---|---|
+| Speech-to-text (offline fallback) | Whisper base, int8 (74M params) | 142 MB |
+| Text-to-speech (Hindi readback) | Piper `hi_IN-pratham-medium` (15.7M params) | 61 MB |
+| Decision layer | `saathi-decision-mini-v1`, trained in this repo (0.86M params) | 3 MB, committed |
+
+```bash
+.venv/bin/pip install -r requirements-local-models.txt
+mkdir -p models/tts
+V=https://huggingface.co/rhasspy/piper-voices/resolve/main/hi/hi_IN/pratham/medium
+curl -L -o models/tts/hi_IN-pratham-medium.onnx $V/hi_IN-pratham-medium.onnx
+curl -L -o models/tts/hi_IN-pratham-medium.onnx.json $V/hi_IN-pratham-medium.onnx.json
+.venv/bin/python -c "from faster_whisper import download_model; download_model('base', output_dir='models/stt/whisper-base')"
+# Retrain the decision model (about 2 minutes on 4 CPU threads):
+OMP_NUM_THREADS=4 .venv/bin/python -m backend.ml.train_decision
+```
+
+The **learning loop** toggle stores item and supplier words from each close (never amounts or names)
+and passes them to Whisper as a hint; "Replay test" measures the effect on a held-out close.

@@ -23,6 +23,7 @@ from backend.core.rbac import PermissionDeniedError, require_permission, scope_v
 from backend.core.survival_sim import get_prerecorded_sample_arena, run_survival_arena
 from backend.db.database import get_conn, init_db
 from backend.db.seed import seed_database
+from backend.services import learning
 from backend.services.audit import get_run_trace, list_vendor_runs, utc_now_iso
 from backend.services.close_pipeline import ClosePipelineError, _hydrate_close_row, is_ai_enabled, run_voice_close, submit_manual_close
 from backend.services.consent import get_consent_script, grant_consent, has_active_consent, list_consents, revoke_consent
@@ -45,6 +46,8 @@ def _startup() -> None:
     from backend.ml import decision_model
 
     decision_model.load()  # warm the trained model so the first close does not pay the load time
+    with get_conn() as conn:
+        learning.ensure_tables(conn)
 
 
 # ---- Request Schemas ----
@@ -55,7 +58,7 @@ class AIToggleRequest(BaseModel):
 
 class ProviderSettingRequest(BaseModel):
     llm_provider: str = Field(..., pattern="^(gemini|openrouter|ollama|fallback_local|cached_replay)$")
-    stt_provider: str = Field(default="gemini", pattern="^(gemini|openrouter|sarvam|web_speech|text_fallback)$")
+    stt_provider: str = Field(default="gemini", pattern="^(gemini|openrouter|sarvam|local_whisper|web_speech|text_fallback)$")
 
 
 class GrantConsentRequest(BaseModel):
@@ -585,6 +588,116 @@ def get_single_trace(run_id: str) -> dict[str, Any]:
 def ops_budget() -> dict[str, Any]:
     with get_conn() as conn:
         return get_budget_status(conn)
+
+
+class LearningToggleRequest(BaseModel):
+    enabled: bool
+
+
+class TTSRequest(BaseModel):
+    text: str = Field(..., min_length=1, max_length=400)
+
+
+# Held-out sentence for the replay test; its item words are NOT in the base vocabulary.
+REPLAY_REFERENCE = {
+    "text_hi": "आज बाईस सौ कैश आया, सात सौ पेटीएम पे, आलू और बेसन छह सौ का लिया, दूध वाले को तीन सौ देना है।",
+    "truth": {"cash_sales_inr": 2200, "digital_sales_claimed_inr": 700, "purchases_total_inr": 600, "dues_total_inr": 300},
+    "keywords": ["cash", "paytm", "aloo", "besan", "doodh"],
+}
+
+
+@app.get("/api/insights")
+def ai_insights() -> dict[str, Any]:
+    """AI Insights dashboard: on-device models with live up/down stats, training data, learning loop."""
+    from backend.adapters import local_speech
+    from backend.ml import decision_model as dm
+    from backend.ml.train_decision import label, simulate_state
+    import numpy as np
+
+    stats = provider_stats_snapshot()["providers"]
+    cards = []
+    for c, key in zip(local_speech.model_cards(), ("local_stt", "local_tts")):
+        cards.append(c | {"stats": stats.get(key, {})})
+    m = dm.metrics() or {}
+    cards.append({
+        "role": "Decision (trained by us)", "model": dm.MODEL_NAME, "engine": "numpy MLP, CPU",
+        "parameters": m.get("parameters"), "parameters_source": "counted from weights",
+        "installed": dm.load() is not None, "size_mb": m.get("weights_mb"), "cpu_threads": 4,
+        "stats": {"p50_latency_ms": m.get("inference_ms_per_close_cpu"), "calls": None, "success_rate_pct": None},
+    })
+
+    rng = np.random.default_rng(2026)
+    teacher = DecisionAdapter(mode="deterministic")
+    preview = []
+    for _ in range(6):
+        st = simulate_state(rng)
+        y = label(teacher, st)
+        preview.append({
+            "cash_gap_inr": st.cash_gap_inr, "pending_dues_inr": st.pending_dues_inr, "cash_in_hand_inr": st.cash_in_hand_inr,
+            "mismatch": st.mismatch_flag, "due_soon": st.dues_due_soon, "shocks": st.recent_shocks,
+            "label_top_card": max(zip(dm.CARDS, y[:4]), key=lambda kv: kv[1])[0],
+            "label_restock": bool(y[10]), "label_due": bool(y[11]),
+        })
+    with get_conn() as conn:
+        loop = learning.stats(conn)
+        loop["current_hint"] = local_speech.build_vocab_hint(learning.learned_terms(conn) if loop["enabled"] else [])
+    return {"models": cards, "training_preview": preview, "training": {k: m.get(k) for k in ("train_examples", "test_examples", "epochs", "train_time_s", "test_agreement_pct", "curve", "trained_at")}, "learning": loop}
+
+
+@app.post("/api/settings/learning-loop")
+def toggle_learning_loop(req: LearningToggleRequest, role: str = Query(default="ops")) -> dict[str, Any]:
+    try:
+        require_permission(role, "toggle_ai_mode")
+    except PermissionDeniedError as e:
+        raise HTTPException(status_code=403, detail=str(e))
+    with get_conn() as conn:
+        learning.set_enabled(conn, req.enabled)
+        return learning.stats(conn)
+
+
+@app.post("/api/insights/learning/replay")
+def learning_replay() -> dict[str, Any]:
+    """Speak a held-out close with local TTS, transcribe it with local STT using the base hint and the
+    learned hint, and score how many amounts and keywords each transcript lets the parser recover."""
+    from backend.adapters import local_speech
+    from backend.adapters.language import deterministic_extract_close
+
+    if not (local_speech.stt_installed() and local_speech.tts_installed()):
+        raise HTTPException(status_code=503, detail="Local STT/TTS models are not installed")
+    wav, _ = local_speech.synthesize_local(REPLAY_REFERENCE["text_hi"])
+    with get_conn() as conn:
+        learned = learning.learned_terms(conn)
+    truth = REPLAY_REFERENCE["truth"]
+    runs = []
+    for label_, terms in (("base vocabulary", []), ("learned vocabulary", learned)):
+        try:
+            r = local_speech.transcribe_local(wav, "hi", vocab_terms=terms)
+            text, err = r["transcript"], None
+        except Exception as e:  # noqa: BLE001
+            r, text, err = {"latency_ms": None, "vocab_hint": None}, "", str(e)[:120]
+        rec, _ = deterministic_extract_close(text, "hi")
+        got = {
+            "cash_sales_inr": rec.cash_sales_inr, "digital_sales_claimed_inr": rec.digital_sales_claimed_inr,
+            "purchases_total_inr": rec.purchases_total_inr, "dues_total_inr": sum(d.amount_inr or 0 for d in rec.dues) or None,
+        }
+        low = text.lower()
+        runs.append({
+            "label": label_, "transcript": text, "error": err, "latency_ms": r["latency_ms"], "hint": r["vocab_hint"],
+            "amounts_correct": sum(got[k] == v for k, v in truth.items()), "amounts_total": len(truth),
+            "keywords_found": [k for k in REPLAY_REFERENCE["keywords"] if k in low], "keywords_total": len(REPLAY_REFERENCE["keywords"]),
+        })
+    return {"reference": "Aaj 2200 cash aaya, 700 Paytm pe, aloo aur besan 600 ka liya, doodh wale ko 300 dena hai.", "learned_terms": learned, "runs": runs}
+
+
+@app.post("/api/tts")
+def text_to_speech(req: TTSRequest) -> dict[str, Any]:
+    """Hindi readback with the on-device Piper voice (the browser voice is the fallback)."""
+    from backend.adapters import local_speech
+
+    if not local_speech.tts_installed():
+        raise HTTPException(status_code=503, detail="Local TTS model is not installed")
+    wav, meta = local_speech.synthesize_local(req.text)
+    return {"audio_base64": base64.b64encode(wav).decode("ascii"), "mime_type": "audio/wav", **meta}
 
 
 @app.get("/api/ops/models")

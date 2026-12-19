@@ -61,6 +61,22 @@ SPOKEN_NUMBER_PHRASES: list[tuple[str, int]] = [
     (r"\bpachas\b", 50),
 ]
 
+# Spelling variants speech-to-text produces for Hindi numbers 1-30 (used only before 'sau').
+_ASR_NUMBER_WORDS: dict[str, int] = {
+    **dict.fromkeys(["ek"], 1), **dict.fromkeys(["do", "dho"], 2), **dict.fromkeys(["teen", "tin", "theen"], 3),
+    **dict.fromkeys(["char", "chaar", "caar", "chār"], 4), **dict.fromkeys(["paanch", "panch", "paach"], 5),
+    **dict.fromkeys(["chhe", "che", "chhah", "chah", "chhai"], 6), **dict.fromkeys(["saat", "sat", "saath"], 7),
+    **dict.fromkeys(["aath", "aat", "ath"], 8), **dict.fromkeys(["nau", "nao", "naos", "naw"], 9),
+    **dict.fromkeys(["das", "dus"], 10), **dict.fromkeys(["gyarah", "gyara", "gyaarah"], 11),
+    **dict.fromkeys(["barah", "bara", "baara", "baarah", "bhara", "bharah"], 12),
+    **dict.fromkeys(["terah", "tera"], 13), **dict.fromkeys(["chaudah", "chauda", "chodah"], 14),
+    **dict.fromkeys(["pandrah", "pandra", "pundra"], 15), **dict.fromkeys(["solah", "sola"], 16),
+    **dict.fromkeys(["satrah", "satra"], 17), **dict.fromkeys(["atharah", "athara", "attara", "atthara", "athaara"], 18),
+    **dict.fromkeys(["unnis", "unees"], 19), **dict.fromkeys(["bees", "bis"], 20), **dict.fromkeys(["ikkis"], 21),
+    **dict.fromkeys(["bais", "baees", "baaees", "bai", "baais"], 22), **dict.fromkeys(["teis", "tees"], 30),
+    **dict.fromkeys(["pachchees", "pachees"], 25),
+}
+
 # Pre-computed labelled cached replay (used ONLY on provider timeout, never silently)
 CACHED_SCENARIO_REPLAYS: dict[str, dict[str, Any]] = {
     "ramesh_headline": {
@@ -111,6 +127,28 @@ def normalize_spoken_numbers(text: str) -> str:
     out = re.sub(
         r"\b(\d+(?:\.\d+)?)\s*lakh\b",
         lambda m: str(int(round(float(m.group(1)) * 100000))),
+        out,
+        flags=re.IGNORECASE,
+    )
+    # Digits followed by a spoken multiplier, as speech-to-text often writes them ("7 sau", "22, sau", "2 hazaar")
+    out = re.sub(
+        r"\b(\d{1,2})[,\s]+(sau|so)\b",
+        lambda m: str(int(m.group(1)) * 100),
+        out,
+        flags=re.IGNORECASE,
+    )
+    out = re.sub(
+        r"\b(\d{1,2})[,\s]+(hazaar|hazar|hajar)\b",
+        lambda m: str(int(m.group(1)) * 1000),
+        out,
+        flags=re.IGNORECASE,
+    )
+    # Hindi number words as speech-to-text spells them, followed by sau/hazaar ("athara sau", "chaar sa")
+    out = re.sub(
+        rf"\b({'|'.join(sorted(_ASR_NUMBER_WORDS, key=len, reverse=True))})[,\s]+(sau|sao|saw|sa|so)\b",
+        # Leave "ek hazaar do sau" style compounds to the phrase table below.
+        lambda m: m.group(0) if re.search(r"(hazaar|hajar|hazar)[,\s]*$", m.string[: m.start()], re.I)
+        else str(_ASR_NUMBER_WORDS[m.group(1).lower()] * 100),
         out,
         flags=re.IGNORECASE,
     )
@@ -395,13 +433,25 @@ def transcribe_audio_bytes(
     mime_type: str,
     language: str = "hi",
     provider_override: str | None = None,
+    vocab_terms: list[str] | None = None,
 ) -> tuple[str, float, AdapterCallMeta]:
     """
-    Transcribe raw audio bytes via Gemini multimodal API or Sarvam AI.
+    Transcribe raw audio bytes via Gemini multimodal API, Sarvam AI, or on-device Whisper.
     Caller MUST immediately delete any temp audio file and log deletion.
     """
     settings = get_settings()
     provider = provider_override or settings.stt_provider
+
+    def _local() -> tuple[str, float, AdapterCallMeta]:
+        from backend.adapters import local_speech
+
+        r = local_speech.transcribe_local(audio_bytes, language, vocab_terms=vocab_terms or [])
+        return r["transcript"], 0.75, AdapterCallMeta(
+            provider="local_whisper", model=local_speech.STT_CARD["model"], cost_inr=0.0, latency_ms=r["latency_ms"]
+        )
+
+    if provider == "local_whisper":
+        return _local()
 
     if provider == "sarvam" and settings.sarvam_api_key:
         r = transcribe_with_sarvam(audio_bytes, mime_type, language)
@@ -428,6 +478,11 @@ def transcribe_audio_bytes(
             except Exception as e:  # noqa: BLE001 - provider errors vary; stats record the detail
                 last_error = e
         else:
+            # Every cloud provider failed: the on-device model keeps the close alive if installed.
+            from backend.adapters import local_speech
+
+            if local_speech.stt_installed():
+                return _local()
             raise last_error or RuntimeError("STT failed")
         return str(r.data.get("transcript", "")).strip(), float(r.data.get("confidence", 0.9)), AdapterCallMeta(
             provider=f"{r.provider}_audio",

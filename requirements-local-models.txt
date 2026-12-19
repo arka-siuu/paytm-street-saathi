@@ -1,0 +1,3 @@
+# Optional on-device speech models (AI Insights panel, offline STT fallback, Hindi readback).
+faster-whisper>=1.2
+piper-tts>=1.9

@@ -66,6 +66,12 @@ def _pct(values: list[int], p: float) -> int | None:
     return vals[min(len(vals) - 1, int(round(p * (len(vals) - 1))))]
 
 
+def _local_speech_installed() -> dict[str, bool]:
+    from backend.adapters import local_speech
+
+    return {"local_stt": local_speech.stt_installed(), "local_tts": local_speech.tts_installed()}
+
+
 def provider_stats_snapshot() -> dict[str, Any]:
     settings = get_settings()
     configured = {
@@ -73,11 +79,14 @@ def provider_stats_snapshot() -> dict[str, Any]:
         "openrouter": bool(settings.openrouter_api_key),
         "sarvam": bool(settings.sarvam_api_key),
         "ollama": ollama_available(),
+        **_local_speech_installed(),
     }
     models = {
         "gemini": settings.gemini_model,
         "openrouter": settings.openrouter_model,
         "ollama": settings.ollama_model,
+        "local_stt": "whisper-base (int8, on-device)",
+        "local_tts": "piper hi_IN-pratham-medium (on-device)",
         "sarvam": settings.sarvam_stt_model,
     }
     out: dict[str, Any] = {}

@@ -19,7 +19,7 @@ const TABS = [
 ];
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState("vendor");
+  const [activeTab, setActiveTab] = useState(() => (typeof window !== "undefined" && window.location.hash.slice(1)) || "vendor");
   const [vendors, setVendors] = useState<any[]>([]);
   const [vendorId, setVendorId] = useState("vendor_ramesh");
   const [summary, setSummary] = useState<any>(null);
