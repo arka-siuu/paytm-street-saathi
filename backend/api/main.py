@@ -13,6 +13,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+from backend.adapters.llm_backends import probe_backends, provider_stats_snapshot, resolve_live_backend
 from backend.adapters.decision import DecisionAdapter, DecisionState
 from backend.adapters.paytm import PartnerAdapter, PaymentProposalAdapter, SettlementAdapter
 from backend.config import BASE_DIR, get_settings
@@ -50,8 +51,8 @@ class AIToggleRequest(BaseModel):
 
 
 class ProviderSettingRequest(BaseModel):
-    llm_provider: str = Field(..., pattern="^(gemini|fallback_local|cached_replay)$")
-    stt_provider: str = Field(default="gemini", pattern="^(gemini|sarvam|web_speech|text_fallback)$")
+    llm_provider: str = Field(..., pattern="^(gemini|openrouter|fallback_local|cached_replay)$")
+    stt_provider: str = Field(default="gemini", pattern="^(gemini|openrouter|sarvam|web_speech|text_fallback)$")
 
 
 class GrantConsentRequest(BaseModel):
@@ -248,6 +249,8 @@ def health() -> dict[str, Any]:
         "system_settings": sys_cfg,
         "has_gemini_key": bool(get_settings().google_api_key),
         "has_sarvam_key": bool(get_settings().sarvam_api_key),
+        "has_openrouter_key": bool(get_settings().openrouter_api_key),
+        "live_llm_backend": resolve_live_backend(sys_cfg.get("llm_provider")),
         "paytm_adapter_mode": get_settings().paytm_adapter_mode,
         "budget": budget,
     }
@@ -579,6 +582,22 @@ def get_single_trace(run_id: str) -> dict[str, Any]:
 def ops_budget() -> dict[str, Any]:
     with get_conn() as conn:
         return get_budget_status(conn)
+
+
+@app.get("/api/ops/providers")
+def ops_provider_stats() -> dict[str, Any]:
+    """Per-provider success rate, latency and last error since server start (uptime panel)."""
+    return provider_stats_snapshot()
+
+
+@app.post("/api/ops/providers/probe")
+def ops_provider_probe(role: str = Query(default="ops")) -> dict[str, Any]:
+    """Send a tiny live request to each configured model backend (costs a fraction of a paisa)."""
+    try:
+        require_permission(role, "toggle_ai_mode")
+    except PermissionDeniedError as e:
+        raise HTTPException(status_code=403, detail=str(e))
+    return {"probe": probe_backends(), "stats": provider_stats_snapshot()}
 
 
 # ---- P1: Supplier Payment Proposals (Simulated PIN Handoff) ----

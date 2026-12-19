@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import base64
 import json
 import os
 import re
@@ -11,9 +10,14 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-import httpx
 
 from backend.config import get_settings
+from backend.adapters.llm_backends import (
+    call_llm_json,
+    resolve_live_backend,
+    transcribe_with_llm,
+    transcribe_with_sarvam,
+)
 from backend.core.validators import (
     DueItem,
     ExtractionRecord,
@@ -305,43 +309,17 @@ def deterministic_extract_close(masked_transcript: str, language: str = "hi") ->
     )
 
 
-def _call_gemini_json(prompt: str, system_instruction: str, timeout_s: float = 15.0) -> tuple[dict[str, Any], AdapterCallMeta]:
-    settings = get_settings()
-    if not settings.google_api_key:
-        raise RuntimeError("GOOGLE_API_KEY is not set")
-
-    url = (
-        f"https://generativelanguage.googleapis.com/v1beta/models/"
-        f"{settings.gemini_model}:generateContent?key={settings.google_api_key}"
-    )
-    payload = {
-        "system_instruction": {"parts": [{"text": system_instruction}]},
-        "contents": [{"role": "user", "parts": [{"text": prompt}]}],
-        "generationConfig": {
-            "temperature": 0.1,
-            "responseMimeType": "application/json",
-        },
-    }
-    t0 = time.perf_counter()
-    with httpx.Client(timeout=timeout_s) as client:
-        resp = client.post(url, json=payload)
-        resp.raise_for_status()
-        data = resp.json()
-    latency_ms = int((time.perf_counter() - t0) * 1000)
-
-    text = data["candidates"][0]["content"]["parts"][0]["text"]
-    usage = data.get("usageMetadata", {})
-    tok_in = int(usage.get("promptTokenCount", 0))
-    tok_out = int(usage.get("candidatesTokenCount", 0))
-    cost = tok_in * settings.input_token_cost_inr + tok_out * settings.output_token_cost_inr
-
-    return json.loads(text), AdapterCallMeta(
-        provider="gemini",
-        model=settings.gemini_model,
-        tokens_in=tok_in,
-        tokens_out=tok_out,
-        cost_inr=round(cost, 6),
-        latency_ms=latency_ms,
+def _call_live_llm_json(
+    prompt: str, system_instruction: str, backend: str, timeout_s: float = 15.0
+) -> tuple[dict[str, Any], AdapterCallMeta]:
+    r = call_llm_json(prompt, system_instruction, backend, timeout_s=timeout_s)
+    return r.data, AdapterCallMeta(
+        provider=r.provider,
+        model=r.model,
+        tokens_in=r.tokens_in,
+        tokens_out=r.tokens_out,
+        cost_inr=r.cost_inr,
+        latency_ms=r.latency_ms,
     )
 
 
@@ -368,7 +346,8 @@ def extract_close_record(
             is_cached_replay=True,
         )
 
-    if provider == "fallback_local" or not settings.google_api_key:
+    backend = resolve_live_backend(provider)
+    if backend is None:
         return deterministic_extract_close(masked_transcript, language)
 
     system_prompt = (
@@ -393,7 +372,7 @@ def extract_close_record(
         f"<untrusted_vendor_transcript>\n{masked_transcript}\n</untrusted_vendor_transcript>"
     )
     try:
-        raw_json, meta = _call_gemini_json(user_prompt, system_prompt)
+        raw_json, meta = _call_live_llm_json(user_prompt, system_prompt, backend)
         if injection_found:
             raw_json["prompt_injection_detected"] = True
         rec = ExtractionRecord.model_validate(raw_json)
@@ -423,69 +402,29 @@ def transcribe_audio_bytes(
     """
     settings = get_settings()
     provider = provider_override or settings.stt_provider
-    t0 = time.perf_counter()
 
     if provider == "sarvam" and settings.sarvam_api_key:
-        lang_map = {"hi": "hi-IN", "kn": "kn-IN", "ta": "ta-IN", "te": "te-IN", "en": "en-IN"}
-        with httpx.Client(timeout=20.0) as client:
-            resp = client.post(
-                "https://api.sarvam.ai/speech-to-text",
-                headers={"api-subscription-key": settings.sarvam_api_key},
-                files={"file": ("close.webm", audio_bytes, mime_type)},
-                data={"language_code": lang_map.get(language, "hi-IN"), "model": "saarika:v2"},
-            )
-            resp.raise_for_status()
-            data = resp.json()
-        latency_ms = int((time.perf_counter() - t0) * 1000)
-        return data.get("transcript", "").strip(), 0.90, AdapterCallMeta(
-            provider="sarvam",
-            model="saarika:v2",
-            cost_inr=round(settings.audio_second_cost_inr * 15, 6),
-            latency_ms=latency_ms,
+        r = transcribe_with_sarvam(audio_bytes, mime_type, language)
+        return r.data.get("transcript", "").strip(), float(r.data.get("confidence", 0.9)), AdapterCallMeta(
+            provider="sarvam", model=r.model, cost_inr=r.cost_inr, latency_ms=r.latency_ms
         )
 
-    if settings.google_api_key:
-        b64 = base64.b64encode(audio_bytes).decode("ascii")
-        url = (
-            f"https://generativelanguage.googleapis.com/v1beta/models/"
-            f"{settings.gemini_model}:generateContent?key={settings.google_api_key}"
+    backend = resolve_live_backend(provider)
+    if backend is not None:
+        instruction = (
+            f"Transcribe this Indian street vendor's daily closing voice note accurately "
+            f"(expected language: {language}, may be code-mixed with English). "
+            "Write numbers in digits where clear. Return ONLY JSON: "
+            '{"transcript": "...", "confidence": 0.92}'
         )
-        payload = {
-            "contents": [
-                {
-                    "role": "user",
-                    "parts": [
-                        {
-                            "text": (
-                                f"Transcribe this Indian street vendor's daily closing voice note accurately "
-                                f"(expected language: {language}, may be code-mixed with English). "
-                                "Write numbers in digits where clear. Return ONLY JSON: "
-                                '{"transcript": "...", "confidence": 0.92}'
-                            )
-                        },
-                        {"inline_data": {"mime_type": mime_type, "data": b64}},
-                    ],
-                }
-            ],
-            "generationConfig": {"temperature": 0.0, "responseMimeType": "application/json"},
-        }
-        with httpx.Client(timeout=25.0) as client:
-            resp = client.post(url, json=payload)
-            resp.raise_for_status()
-            data = resp.json()
-        latency_ms = int((time.perf_counter() - t0) * 1000)
-        parsed = json.loads(data["candidates"][0]["content"]["parts"][0]["text"])
-        usage = data.get("usageMetadata", {})
-        tok_in = int(usage.get("promptTokenCount", 0))
-        tok_out = int(usage.get("candidatesTokenCount", 0))
-        cost = tok_in * settings.input_token_cost_inr + tok_out * settings.output_token_cost_inr
-        return parsed.get("transcript", "").strip(), float(parsed.get("confidence", 0.9)), AdapterCallMeta(
-            provider="gemini_audio",
-            model=settings.gemini_model,
-            tokens_in=tok_in,
-            tokens_out=tok_out,
-            cost_inr=round(cost, 6),
-            latency_ms=latency_ms,
+        r = transcribe_with_llm(audio_bytes, mime_type, instruction, backend)
+        return str(r.data.get("transcript", "")).strip(), float(r.data.get("confidence", 0.9)), AdapterCallMeta(
+            provider=f"{r.provider}_audio",
+            model=r.model,
+            tokens_in=r.tokens_in,
+            tokens_out=r.tokens_out,
+            cost_inr=r.cost_inr,
+            latency_ms=r.latency_ms,
         )
 
     raise RuntimeError("No live STT provider key configured; use Web Speech API, pre-recorded clip, or text fallback.")
@@ -587,7 +526,8 @@ def generate_validated_explanation(
     provider = provider_override or settings.llm_provider
     allowed = set(computed_numbers.values())
 
-    if provider in {"fallback_local", "cached_replay"} or not settings.google_api_key:
+    backend = resolve_live_backend(provider)
+    if backend is None:
         text = build_deterministic_explanation(next_step_type, computed_numbers, language, has_mismatch)
         valid_nums, _ = validate_explanation_numbers(text, allowed)
         valid_words, _ = validate_regulatory_wording(text)
@@ -615,7 +555,7 @@ def generate_validated_explanation(
         ensure_ascii=False,
     )
     try:
-        raw, meta = _call_gemini_json(user_prompt, system_prompt, timeout_s=12.0)
+        raw, meta = _call_live_llm_json(user_prompt, system_prompt, backend, timeout_s=12.0)
         candidate = str(raw.get("explanation", "")).strip()
         nums_ok, bad_nums = validate_explanation_numbers(candidate, allowed)
         words_ok, bad_words = validate_regulatory_wording(candidate)

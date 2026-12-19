@@ -41,6 +41,10 @@ class Settings:
     google_api_key: str = os.getenv("GOOGLE_API_KEY", "")
     gemini_model: str = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
     sarvam_api_key: str = os.getenv("SARVAM_API_KEY", "")
+    sarvam_stt_model: str = os.getenv("SARVAM_STT_MODEL", "saarika:v2.5")
+    openrouter_api_key: str = os.getenv("OPENROUTER_API_KEY", "")
+    openrouter_model: str = os.getenv("OPENROUTER_MODEL", "google/gemini-3.1-flash-lite")
+    openrouter_stt_model: str = os.getenv("OPENROUTER_STT_MODEL", "")
     llm_provider: str = os.getenv("LLM_PROVIDER", "gemini")
     stt_provider: str = os.getenv("STT_PROVIDER", "gemini")
     paytm_adapter_mode: str = os.getenv("PAYTM_ADAPTER_MODE", "mock")
@@ -59,6 +63,10 @@ def get_settings() -> Settings:
         google_api_key=os.getenv("GOOGLE_API_KEY", ""),
         gemini_model=os.getenv("GEMINI_MODEL", "gemini-2.5-flash"),
         sarvam_api_key=os.getenv("SARVAM_API_KEY", ""),
+        sarvam_stt_model=os.getenv("SARVAM_STT_MODEL", "saarika:v2.5"),
+        openrouter_api_key=os.getenv("OPENROUTER_API_KEY", ""),
+        openrouter_model=os.getenv("OPENROUTER_MODEL", "google/gemini-3.1-flash-lite"),
+        openrouter_stt_model=os.getenv("OPENROUTER_STT_MODEL", ""),
         llm_provider=os.getenv("LLM_PROVIDER", "gemini"),
         stt_provider=os.getenv("STT_PROVIDER", "gemini"),
         paytm_adapter_mode=os.getenv("PAYTM_ADAPTER_MODE", "mock"),

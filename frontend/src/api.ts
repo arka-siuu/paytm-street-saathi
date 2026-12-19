@@ -41,6 +41,9 @@ export const api = {
       body: JSON.stringify({ llm_provider, stt_provider }),
     }),
 
+  providerStats: () => request<any>("/api/ops/providers"),
+  probeProviders: () => request<any>("/api/ops/providers/probe?role=ops", { method: "POST" }),
+
   // Consent
   consentScript: (lang: string) => request<any>(`/api/consent/script/${lang}`),
   listConsents: (vendorId: string) => request<any[]>(`/api/vendors/${vendorId}/consents`),

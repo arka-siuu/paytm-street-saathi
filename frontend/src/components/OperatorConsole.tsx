@@ -10,6 +10,7 @@ import {
   Volume2,
 } from "lucide-react";
 import { api } from "../api";
+import { ProviderHealthPanel } from "./ProviderHealthPanel";
 import { formatINR, playSoundboxChime } from "../speech";
 
 interface Props {
@@ -165,11 +166,13 @@ export const OperatorConsole: React.FC<Props> = ({ vendorId, health, summary, on
           </div>
         </div>
 
+        <ProviderHealthPanel health={health} />
+
         {/* RESILIENCE CONTROLS: Provider Fallback + Webhook + One-Click Reset */}
         <div className="rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-200">
           <p className="text-xs font-extrabold uppercase text-slate-700">Demo Resilience & Adapters</p>
           <div className="mt-2 flex flex-wrap gap-1.5">
-            {["gemini", "fallback_local", "cached_replay"].map((p) => (
+            {["gemini", "openrouter", "fallback_local", "cached_replay"].map((p) => (
               <button
                 key={p}
                 onClick={() => handleProviderChange(p)}

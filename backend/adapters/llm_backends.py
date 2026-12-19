@@ -1,0 +1,309 @@
+"""Live model backends (Gemini direct, OpenRouter, Sarvam) plus in-process provider health stats.
+
+`language.py` decides *what* to ask; this module decides *who* answers and records how each
+provider behaves (success rate, latency, last error) so the Operator Console can show uptime.
+"""
+
+from __future__ import annotations
+
+import base64
+import json
+import re
+import subprocess
+import threading
+import time
+from collections import deque
+from dataclasses import dataclass, field
+from typing import Any
+
+import httpx
+
+from backend.config import get_settings
+
+OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
+USD_TO_INR = 86.0
+
+
+# --------------------------------------------------------------------------------------
+# Provider health tracking
+# --------------------------------------------------------------------------------------
+
+@dataclass
+class _ProviderStats:
+    calls: int = 0
+    failures: int = 0
+    last_ok_at: float | None = None
+    last_error_at: float | None = None
+    last_error: str | None = None
+    latencies_ms: deque = field(default_factory=lambda: deque(maxlen=200))
+    recent: deque = field(default_factory=lambda: deque(maxlen=50))  # (ts, ok, latency_ms)
+
+
+_STATS: dict[str, _ProviderStats] = {}
+_LOCK = threading.Lock()
+_STARTED_AT = time.time()
+
+
+def record_call(provider: str, ok: bool, latency_ms: int, error: str | None = None) -> None:
+    with _LOCK:
+        s = _STATS.setdefault(provider, _ProviderStats())
+        s.calls += 1
+        now = time.time()
+        s.recent.append((now, ok, latency_ms))
+        if ok:
+            s.last_ok_at = now
+            s.latencies_ms.append(latency_ms)
+        else:
+            s.failures += 1
+            s.last_error_at = now
+            s.last_error = (error or "error")[:200]
+
+
+def _pct(values: list[int], p: float) -> int | None:
+    if not values:
+        return None
+    vals = sorted(values)
+    return vals[min(len(vals) - 1, int(round(p * (len(vals) - 1))))]
+
+
+def provider_stats_snapshot() -> dict[str, Any]:
+    settings = get_settings()
+    configured = {
+        "gemini": bool(settings.google_api_key),
+        "openrouter": bool(settings.openrouter_api_key),
+        "sarvam": bool(settings.sarvam_api_key),
+    }
+    models = {
+        "gemini": settings.gemini_model,
+        "openrouter": settings.openrouter_model,
+        "sarvam": settings.sarvam_stt_model,
+    }
+    out: dict[str, Any] = {}
+    with _LOCK:
+        names = set(configured) | set(_STATS)
+        for name in sorted(names):
+            s = _STATS.get(name, _ProviderStats())
+            lat = list(s.latencies_ms)
+            out[name] = {
+                "configured": configured.get(name, True),
+                "model": models.get(name),
+                "calls": s.calls,
+                "failures": s.failures,
+                "success_rate_pct": round(100 * (s.calls - s.failures) / s.calls, 1) if s.calls else None,
+                "p50_latency_ms": _pct(lat, 0.5),
+                "p95_latency_ms": _pct(lat, 0.95),
+                "last_ok_at": s.last_ok_at,
+                "last_error_at": s.last_error_at,
+                "last_error": s.last_error,
+                "recent": [{"ts": ts, "ok": ok, "latency_ms": ms} for ts, ok, ms in s.recent],
+            }
+    return {"server_started_at": _STARTED_AT, "server_uptime_s": int(time.time() - _STARTED_AT), "providers": out}
+
+
+# --------------------------------------------------------------------------------------
+# Backend selection
+# --------------------------------------------------------------------------------------
+
+def resolve_live_backend(requested: str | None) -> str | None:
+    """Pick the live LLM backend for a requested provider name, or None for offline modes.
+
+    The requested backend wins if its key is set; otherwise any configured backend is used,
+    so a demo with only an OpenRouter key (or only a Gemini key) still runs live.
+    """
+    if requested in {"fallback_local", "cached_replay"}:
+        return None
+    settings = get_settings()
+    available = {"gemini": bool(settings.google_api_key), "openrouter": bool(settings.openrouter_api_key)}
+    if requested in available and available[requested]:
+        return requested
+    for name in ("gemini", "openrouter"):
+        if available[name]:
+            return name
+    return None
+
+
+@dataclass
+class BackendResult:
+    data: dict[str, Any]
+    provider: str
+    model: str
+    tokens_in: int = 0
+    tokens_out: int = 0
+    cost_inr: float = 0.0
+    latency_ms: int = 0
+
+
+def _parse_json_text(text: str) -> dict[str, Any]:
+    text = text.strip()
+    fenced = re.match(r"^```(?:json)?\s*(.*?)\s*```$", text, re.S)
+    if fenced:
+        text = fenced.group(1)
+    return json.loads(text)
+
+
+def _timed(provider: str, fn):
+    t0 = time.perf_counter()
+    try:
+        result = fn()
+    except Exception as e:
+        record_call(provider, False, int((time.perf_counter() - t0) * 1000), f"{type(e).__name__}: {e}")
+        raise
+    latency_ms = int((time.perf_counter() - t0) * 1000)
+    record_call(provider, True, latency_ms)
+    return result, latency_ms
+
+
+# --------------------------------------------------------------------------------------
+# Gemini (direct Google AI Studio API)
+# --------------------------------------------------------------------------------------
+
+def _gemini_generate(parts: list[dict[str, Any]], system_instruction: str | None, temperature: float, timeout_s: float) -> BackendResult:
+    settings = get_settings()
+    # Key goes in a header, never the URL, so httpx error messages (shown in the uptime panel) cannot leak it.
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{settings.gemini_model}:generateContent"
+    headers = {"x-goog-api-key": settings.google_api_key}
+    payload: dict[str, Any] = {
+        "contents": [{"role": "user", "parts": parts}],
+        "generationConfig": {"temperature": temperature, "responseMimeType": "application/json"},
+    }
+    if system_instruction:
+        payload["system_instruction"] = {"parts": [{"text": system_instruction}]}
+
+    def call():
+        with httpx.Client(timeout=timeout_s) as client:
+            resp = client.post(url, json=payload, headers=headers)
+            resp.raise_for_status()
+            body = resp.json()
+        return _parse_json_text(body["candidates"][0]["content"]["parts"][0]["text"]), body.get("usageMetadata", {})
+
+    (data, usage), latency_ms = _timed("gemini", call)
+    tok_in = int(usage.get("promptTokenCount", 0))
+    tok_out = int(usage.get("candidatesTokenCount", 0))
+    cost = tok_in * settings.input_token_cost_inr + tok_out * settings.output_token_cost_inr
+    return BackendResult(data, "gemini", settings.gemini_model, tok_in, tok_out, round(cost, 6), latency_ms)
+
+
+# --------------------------------------------------------------------------------------
+# OpenRouter (OpenAI-compatible chat completions; audio must be wav or mp3)
+# --------------------------------------------------------------------------------------
+
+def _openrouter_chat(content: list[dict[str, Any]] | str, system_instruction: str | None, temperature: float, timeout_s: float, model: str) -> BackendResult:
+    settings = get_settings()
+    messages: list[dict[str, Any]] = []
+    if system_instruction:
+        messages.append({"role": "system", "content": system_instruction})
+    messages.append({"role": "user", "content": content})
+    payload = {
+        "model": model,
+        "messages": messages,
+        "temperature": temperature,
+        "response_format": {"type": "json_object"},
+        "usage": {"include": True},
+    }
+    headers = {
+        "Authorization": f"Bearer {settings.openrouter_api_key}",
+        "X-Title": "Street Saathi",
+    }
+
+    def call():
+        with httpx.Client(timeout=timeout_s) as client:
+            resp = client.post(OPENROUTER_URL, json=payload, headers=headers)
+            resp.raise_for_status()
+            body = resp.json()
+        if "error" in body:
+            raise RuntimeError(str(body["error"])[:200])
+        return _parse_json_text(body["choices"][0]["message"]["content"]), body.get("usage", {})
+
+    (data, usage), latency_ms = _timed("openrouter", call)
+    tok_in = int(usage.get("prompt_tokens", 0))
+    tok_out = int(usage.get("completion_tokens", 0))
+    if usage.get("cost") is not None:
+        cost = float(usage["cost"]) * USD_TO_INR
+    else:
+        cost = tok_in * settings.input_token_cost_inr + tok_out * settings.output_token_cost_inr
+    return BackendResult(data, "openrouter", model, tok_in, tok_out, round(cost, 6), latency_ms)
+
+
+def convert_to_wav(audio_bytes: bytes, mime_type: str) -> bytes:
+    """Convert browser audio (webm/ogg/m4a) to 16 kHz mono wav in memory via ffmpeg pipes (no temp files)."""
+    if "wav" in (mime_type or ""):
+        return audio_bytes
+    proc = subprocess.run(
+        ["ffmpeg", "-hide_banner", "-loglevel", "error", "-i", "pipe:0", "-ac", "1", "-ar", "16000", "-f", "wav", "pipe:1"],
+        input=audio_bytes,
+        capture_output=True,
+        timeout=20,
+    )
+    if proc.returncode != 0 or not proc.stdout:
+        raise RuntimeError(f"ffmpeg conversion failed: {proc.stderr.decode(errors='ignore')[:200]}")
+    return proc.stdout
+
+
+# --------------------------------------------------------------------------------------
+# Public entry points used by language.py
+# --------------------------------------------------------------------------------------
+
+def call_llm_json(prompt: str, system_instruction: str, backend: str, timeout_s: float = 15.0, temperature: float = 0.1) -> BackendResult:
+    if backend == "gemini":
+        return _gemini_generate([{"text": prompt}], system_instruction, temperature, timeout_s)
+    if backend == "openrouter":
+        return _openrouter_chat(prompt, system_instruction, temperature, timeout_s, get_settings().openrouter_model)
+    raise ValueError(f"Unknown live backend: {backend}")
+
+
+def transcribe_with_llm(audio_bytes: bytes, mime_type: str, instruction: str, backend: str, timeout_s: float = 25.0) -> BackendResult:
+    if backend == "gemini":
+        b64 = base64.b64encode(audio_bytes).decode("ascii")
+        return _gemini_generate(
+            [{"text": instruction}, {"inline_data": {"mime_type": mime_type, "data": b64}}], None, 0.0, timeout_s
+        )
+    if backend == "openrouter":
+        wav = convert_to_wav(audio_bytes, mime_type)
+        content = [
+            {"type": "text", "text": instruction},
+            {"type": "input_audio", "input_audio": {"data": base64.b64encode(wav).decode("ascii"), "format": "wav"}},
+        ]
+        settings = get_settings()
+        return _openrouter_chat(content, None, 0.0, timeout_s, settings.openrouter_stt_model or settings.openrouter_model)
+    raise ValueError(f"Unknown live backend: {backend}")
+
+
+def transcribe_with_sarvam(audio_bytes: bytes, mime_type: str, language: str, timeout_s: float = 20.0) -> BackendResult:
+    settings = get_settings()
+    lang_map = {"hi": "hi-IN", "kn": "kn-IN", "ta": "ta-IN", "te": "te-IN", "en": "en-IN"}
+
+    def call():
+        with httpx.Client(timeout=timeout_s) as client:
+            resp = client.post(
+                "https://api.sarvam.ai/speech-to-text",
+                headers={"api-subscription-key": settings.sarvam_api_key},
+                files={"file": ("close.webm", audio_bytes, mime_type)},
+                data={"language_code": lang_map.get(language, "hi-IN"), "model": settings.sarvam_stt_model},
+            )
+            resp.raise_for_status()
+            return resp.json()
+
+    body, latency_ms = _timed("sarvam", call)
+    return BackendResult(
+        {"transcript": body.get("transcript", ""), "confidence": 0.90},
+        "sarvam",
+        settings.sarvam_stt_model,
+        cost_inr=round(settings.audio_second_cost_inr * 15, 6),
+        latency_ms=latency_ms,
+    )
+
+
+def probe_backends() -> dict[str, Any]:
+    """Send a tiny JSON request to each configured LLM backend and report ok/latency."""
+    results: dict[str, Any] = {}
+    settings = get_settings()
+    for name, configured in (("gemini", bool(settings.google_api_key)), ("openrouter", bool(settings.openrouter_api_key))):
+        if not configured:
+            results[name] = {"configured": False}
+            continue
+        try:
+            r = call_llm_json('Reply with JSON {"ok": true}', "You are a health check. Return only JSON.", name, timeout_s=10.0, temperature=0.0)
+            results[name] = {"configured": True, "ok": bool(r.data.get("ok", True)), "latency_ms": r.latency_ms, "model": r.model}
+        except Exception as e:
+            results[name] = {"configured": True, "ok": False, "error": f"{type(e).__name__}: {str(e)[:150]}"}
+    return results
