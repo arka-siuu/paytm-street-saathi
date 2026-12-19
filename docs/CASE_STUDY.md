@@ -120,6 +120,22 @@ We evaluated our pipeline on a 50-case labelled benchmark (`backend/eval/dataset
 
 ---
 
+## 9b. What Is Deterministic, What Is Simulated, and What Is NOT Claimed
+
+To maintain strict scientific and regulatory honesty on stage, we draw a hard boundary between three layers:
+
+1. **What Is Deterministic (Code-Computed & Unit-Tested):**
+   - All daily ledger totals, read-only Paytm settlement reconciliation, 7-day trailing-average restock estimates, cash-gap arithmetic, voice history SQL queries, idempotency keys, 10-minute payment expiries, consent gating, RBAC scoping, Number-in-Explanation validation, and the default **Typed Decision Layer** (`backend/adapters/decision.py`, labelled `deterministic` in UI and `agent_steps`).
+   - Swapping the Typed Decision Layer to a hosted typed-decision model (e.g., Jev/Laya) is supported behind `DecisionAdapter` via environment config, but **no external decision API is called by default**.
+2. **What Is Simulated (Merchant Survival Arena):**
+   - The 50-stall × 30-day **Merchant Survival Arena** (`backend/core/survival_sim.py`) is a seeded, reproducible, agent-based cohort simulation comparing `"Do Nothing"` against `"Saathi Plan"` (and optional `"Pay Dues Early"` / `"Restock Smaller"`) under identical shocks (`monsoon_drop`, `ingredient_spike`, `festival_rush`, `credit_crunch`, `missed_closes`).
+   - **Limits of the Simulation (Explicit Assumption):** Shock magnitudes (e.g., -35% monsoon footfall, +28% ingredient spike), daily overhead (₹650), and behavioral adherence parameters are **assumption-based**, seeded from our 4 demo personas rather than calibrated to longitudinal field data. Calibrating those parameters is explicitly the job of the 25-vendor, 30-day Bengaluru pilot.
+3. **What Is NOT Claimed:**
+   - Every Arena screen and API response carries the hard disclaimer: **"Simulation, not a prediction. Not a credit assessment."**
+   - Simulation outputs **never** imply loan approval, eligibility, or creditworthiness, and are **never** transmitted to any partner inbox.
+
+---
+
 ## 10. Facts vs. Assumptions Table
 
 | Claim / Figure | Classification | Source / Basis |

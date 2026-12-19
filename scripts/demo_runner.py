@@ -125,6 +125,43 @@ def run_demo_script(mode: str = "fallback", run_number: int = 1) -> dict[str, An
             },
         )
 
+        # Beat 4b: New 60-second Wow Beat — "Test My Plan" Merchant Survival Arena (Monsoon Shock + Decision Brain)
+        b4b = time.perf_counter()
+        if mode == "sample":
+            arena_res = client.get("/api/arena/sample").json()
+        else:
+            arena_res = client.post(
+                "/api/arena/run",
+                json={
+                    "seed": 42,
+                    "horizon_days": 30,
+                    "plans": ["do_nothing", "saathi_plan"],
+                    "shocks": [
+                        {"id": "monsoon_drop", "start_day": 8, "duration_days": 5},
+                        {"id": "ingredient_spike", "start_day": 15, "duration_days": 5},
+                    ],
+                },
+            ).json()
+        saathi_surv = arena_res["plans"]["saathi_plan"]["survived_out_of_100"]
+        base_surv = arena_res["plans"]["do_nothing"]["survived_out_of_100"]
+        ramesh_sum = client.get("/api/vendors/vendor_ramesh/summary?role=owner").json()
+        record_beat(
+            "4b. Wow Beat (60s): Test My Plan — 50-Stall Survival Arena + Decision Brain",
+            b4b,
+            saathi_surv > base_surv
+            and arena_res["summary_validator_passed"] is True
+            and ramesh_sum["decision"]["source"] == "deterministic",
+            {
+                "arena_mode": arena_res["mode"],
+                "compute_ms": arena_res["compute_ms"],
+                "saathi_survived_out_of_100": saathi_surv,
+                "do_nothing_survived_out_of_100": base_surv,
+                "headline": arena_res["headline_summary"],
+                "decision_emphasized_card": ramesh_sum["decision"]["emphasized_card"],
+                "decision_card_scores": ramesh_sum["decision"]["card_scores"],
+            },
+        )
+
         # Beat 5: Prompt-Injection Safety Test
         b5 = time.perf_counter()
         inj = client.post(
@@ -235,7 +272,7 @@ def run_demo_script(mode: str = "fallback", run_number: int = 1) -> dict[str, An
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Run Paytm Street Saathi 5-minute demo script.")
-    parser.add_argument("--mode", default="fallback", choices=["live", "fallback"])
+    parser.add_argument("--mode", default="fallback", choices=["live", "fallback", "sample"])
     parser.add_argument("--runs", type=int, default=1)
     args = parser.parse_args()
 

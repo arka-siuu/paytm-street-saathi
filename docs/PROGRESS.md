@@ -1,21 +1,27 @@
 # Progress Tracker — Paytm Street Saathi
 
 ## Done
-- **Phase 0**: `docs/PLAN.md`, `docs/DECISIONS.md`, `docs/MVP_BLUEPRINT.md`, `.env.example`, `.gitignore`.
-- **Phase 1 (Foundation)**: SQLite schema, append-only `agent_steps` DB triggers, 4-persona 14-day seed + Ramesh ₹1,150 vs ₹1,200 mismatch, multilingual consent, server-side RBAC.
-- **Phase 2 (Core Loop & Eval Suite)**: PII masker, budget guard, Pydantic extraction schema, Number Validator, Regulatory Wording Guardrail, Prompt Injection Detector, multi-provider LanguageAdapter, 50-case multilingual eval suite (100% fallback accuracy, 6/6 injection detection, 0 unsupported numbers, 0 regulatory wording violations).
-- **Phase 3 (Reconciliation & Gap)**: Read-only settlement reconciliation, trailing-average gap math, triggers, Paytm adapters, end-to-end voice close pipeline.
-- **Phase 4 (Operator Console & Vendor Screen)**: Full FastAPI REST API + mobile-first React/Vite/Tailwind SPA (0 TS errors, 62.5 kB gzipped), Operator Console trace viewer, AI-Off switch breaking the product into an empty manual form, cost-per-close meter.
-- **Phase 5 (P1)**: Supplier payment proposal (idempotency, 10-min expiry, anomaly holds, simulated PIN handoff), consent-gated partner inbox (empty -> granted -> revoked empty + blocked read logs), server-enforced role views, history by voice.
-- **Phase 6 (Resilience & Rehearsal)**: Pre-recorded demo clips through live pipeline, provider fallback & labelled cached replay, one-command reset, automated 5-minute `scripts/demo_runner.py`, `docs/BACKUP_RECORDING_CHECKLIST.md`, `README.md`.
-- **Phase 7 (P2)**: Missed-close & sales-dip triggers, offline pre-computed Scenario Lab tab.
-- **Phase 8 (Case Study & Final Verification)**: `docs/CASE_STUDY.md` complete with measured eval metrics and facts-vs-assumptions table; 16/16 unit & API tests passing; 3x end-to-end demo script runs completed in 0.38s / 0.43s / 0.37s.
+- **Phases 0–8 (Core MVP P0 + P1 + P2 + Case Study)**: Complete, 16/16 baseline tests passing.
+- **Wow Layer Item 1 (Merchant Survival Arena)**:
+  - Seeded, deterministic 50-stall × 30-day agent-based simulation (`backend/core/survival_sim.py`) running in ~67ms (far under 5s budget) with instant pre-recorded Sample Run fallback (`GET /api/arena/sample`).
+  - Interactive side-by-side Bengaluru street-grid SVG maps (`frontend/src/components/SurvivalArena.tsx`), 5 live shock buttons with visual map overlays, 30-day playback clock + replay scrubber, animated p10–p90 cash-curve fan chart + Danger Line, click-to-inspect stall decision scores, and hard disclaimer ("Simulation, not a prediction. Not a credit assessment.").
+- **Wow Layer Item 2 (Typed Decision Layer)**:
+  - `DecisionAdapter` (`backend/adapters/decision.py`) with fast deterministic default policy (swappable to external model via config; never calls external API by default), logged to append-only `agent_steps`.
+  - Dynamic Vendor Dashboard card reordering + highlighting + Cash-Gap Coverage Meter + `"Why is this card first?"` drawer + `"Test My Plan"` CTA.
+  - Operator Console `"Decision Brain"` panel with live score bar chart, inputs, latency, and source label.
+- **Wow Layer Items 3 & 4 (Demo Beat, Guided Tour, Polish)**:
+  - In-app keyboard-driven `GuidedTour.tsx` covering all 6 beats of the 5-minute demo.
+  - Live CSS voice waveform bars on Record button, status chips (AI mode, Reconciliation, Policy source), mobile-first 375px-checked layout.
+  - Added 60-second Arena + Decision Brain beat to `scripts/demo_runner.py`.
+- **Wow Layer Item 5 (Honesty, Tests, Verification)**:
+  - Added `tests/test_phase5_decision_and_arena.py` (19/19 total tests passing).
+  - Updated `docs/CASE_STUDY.md` with explicit deterministic vs simulated vs not-claimed boundaries.
 
 ## In Progress
-- None — ready for final demo rehearsal!
+- Running final 3x live + 1x sample demo runs, committing Item 5, creating public GitHub repo via `gh`, and pushing.
 
 ## Blocked
-- None (Note: `GOOGLE_API_KEY` in current machine env returned `API_KEY_INVALID`; paste a fresh key in `.env` before going on stage to run live Gemini 2.5 Flash extraction & multimodal audio STT).
+- None.
 
 ## Known Issues
-- None.
+- Local `GOOGLE_API_KEY` env var is invalid/expired; automatic fallback keeps all runs green. Teammate with valid `GOOGLE_API_KEY` can clone the public GitHub repo and immediately test live Gemini 2.5 Flash extraction & multimodal audio STT.
