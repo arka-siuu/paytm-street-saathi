@@ -150,7 +150,7 @@ const img = (f) => path.join(IMG, f);
   T(s, "We sat with them and tried it for a day");
   const PW = 5.3 * 0.75; // 3:4 portrait, uncropped
   photo(s, "v9.jpg", 0.6, 1.4, PW, 5.3);
-  photo(s, "v7.jpg", 0.6 + PW + 0.2, 1.4, PW, 5.3);
+  photo(s, "v2.jpg", 0.6 + PW + 0.2, 1.4, PW, 5.3);
   s.addChart(pres.charts.DOUGHNUT, [{ name: "Vendors", labels: ["Tried it for a day", "Only talked"], values: [10, 2] }], {
     x: 8.9, y: 1.3, w: 3.9, h: 3.5, holeSize: 62, chartColors: [HEX.accent3, HEX.accent6],
     showValue: true, showPercent: false, showLegend: true, legendPos: "b", legendFontSize: 13, legendFontFace: "+mn-lt", legendColor: HEX.dk1,

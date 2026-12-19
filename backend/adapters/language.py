@@ -634,6 +634,17 @@ def build_deterministic_explanation(
     return templates[lang]
 
 
+# Numbers the spoken next step may mention, per step (last one = the step's key amount).
+STEP_NUMBERS = {
+    "cover_cash_gap": ("total_needed_inr", "money_available_inr", "cash_gap_inr"),
+    "pay_due": ("pending_dues_inr",),
+    "set_aside_savings": ("tomorrow_restock_estimate_inr", "suggested_set_aside_inr"),
+}
+
+
+TEMPLATE_ONLY_LANGUAGES = {"kn", "ta", "te"}
+
+
 def generate_validated_explanation(
     next_step_type: str,
     computed_numbers: dict[str, int],
@@ -652,7 +663,9 @@ def generate_validated_explanation(
     allowed = set(computed_numbers.values())
 
     backend = resolve_live_backend(provider)
-    if backend is None:
+    # Free-form AI wording in Kannada, Tamil and Telugu came out ungrammatical in live tests (20 Dec),
+    # so those languages use our fixed templates until a native speaker signs off on AI wording.
+    if backend is None or language in TEMPLATE_ONLY_LANGUAGES:
         text = build_deterministic_explanation(next_step_type, computed_numbers, language, has_mismatch)
         valid_nums, _ = validate_explanation_numbers(text, allowed)
         valid_words, _ = validate_regulatory_wording(text)
@@ -664,7 +677,7 @@ def generate_validated_explanation(
 
     system_prompt = (
         "You are Paytm Street Saathi's voice coach for Indian street food vendors. "
-        "Write ONE short, plain instruction (at most 2 short sentences, under 30 words) telling the vendor the single next step named in next_step_type: cover_cash_gap = say tomorrow's stock and dues need total_needed_inr but they have money_available_inr (cash plus Paytm), so they may be short by cash_gap_inr, and tell them to keep today's cash and Paytm money for tomorrow's stock; pay_due = tell them to review paying the supplier pending_dues_inr; set_aside_savings = tell them to put suggested_set_aside_inr aside tonight. No greeting, no sign-off, no app or brand names, no advice beyond that step, mention at most 3 numbers. Use the vendor's language, in that language's own script (Devanagari for Hindi, Kannada script, Tamil script, Telugu script; Latin only for English). Write every amount as Western digits with the ₹ sign, e.g. ₹577. Keep the brand name Paytm in Latin letters. "
+        "Write ONE short, plain instruction (at most 2 short sentences, under 30 words) telling the vendor the single next step named in next_step_type: cover_cash_gap = say tomorrow's stock and dues need total_needed_inr but they have money_available_inr (cash plus Paytm), so they may be short by cash_gap_inr, and tell them to keep today's cash and Paytm money for tomorrow's stock; pay_due = tell them to review paying the supplier pending_dues_inr, and mention no other number; set_aside_savings = tell them to put suggested_set_aside_inr aside tonight. No greeting, no sign-off, no app or brand names, no advice beyond that step, mention at most 3 numbers. Use the vendor's language, in that language's own script (Devanagari for Hindi, Kannada script, Tamil script, Telugu script; Latin only for English). Write every amount as Western digits with the ₹ sign, e.g. ₹577. Keep the brand name Paytm in Latin letters. "
         "ABSOLUTE RULES:\n"
         "1. You MUST ONLY use numbers from the supplied JSON object. NEVER compute, round, add, or introduce ANY other number.\n"
         "2. NEVER use the words 'approved', 'eligible', 'guaranteed', or 'sanctioned'. If mentioning a partner offer, say that the partner decides.\n"
@@ -682,9 +695,15 @@ def generate_validated_explanation(
     try:
         raw, meta = _call_live_llm_json(user_prompt, system_prompt, backend, timeout_s=12.0)
         candidate = str(raw.get("explanation", "")).strip()
-        nums_ok, bad_nums = validate_explanation_numbers(candidate, allowed)
+        # The model may only cite the numbers its step is about (stops e.g. the cash+Paytm total
+        # being labelled "Paytm"), must state the step's key amount, and must be a real sentence.
+        step_allowed = {computed_numbers[k] for k in STEP_NUMBERS.get(next_step_type, ()) if k in computed_numbers} or allowed
+        nums_ok, bad_nums = validate_explanation_numbers(candidate, step_allowed)
         words_ok, bad_words = validate_regulatory_wording(candidate)
-        if candidate and nums_ok and words_ok:
+        key = computed_numbers.get(STEP_NUMBERS.get(next_step_type, ("",))[-1])
+        has_key = key is None or key == 0 or bool(re.search(rf"(?<!\d){key:,}(?!\d)|(?<!\d){key}(?!\d)", candidate))
+        long_enough = len(candidate.split()) >= 5
+        if candidate and nums_ok and words_ok and has_key and long_enough:
             return candidate, True, meta
         # Reject hallucinated/non-compliant LLM output and fall back to verified deterministic template
         fallback_text = build_deterministic_explanation(next_step_type, computed_numbers, language, has_mismatch)

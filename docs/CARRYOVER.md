@@ -48,6 +48,8 @@ cd frontend && npx tsc --noEmit && npm run build
 
 ## 4. Demo script (5 minutes)
 
+For 13 tested phrases with the expected results, see `docs/TEST_CASES.md`.
+
 1. **Reset demo** (Operator Console header).
 2. Vendor Screen → Ramesh (Hindi) → play the "cash count" demo clip, or speak a close. Show the kept amount, the cash check pill and the donut.
 3. Play the "intent" clip ("…chhole kulche bhi…"). In the Presenter panel click **Jump 3 days ahead (items)** and the bell opens with the zone numbers and the margin comparison.
@@ -62,7 +64,7 @@ cd frontend && npx tsc --noEmit && npm run build
 - **Zone numbers are sample data** and are labelled as such on screen. That covers stalls nearby, average sales, start cost and typical margin. The design rule is to show pooled numbers only when a zone has at least 20 businesses; the 4 demo vendors are below that.
 - **Pain ranking only, no counts.** In the deck the three pains are ranked (cost tracking > time > next step) from the field visits. We did not record counts, so none are shown.
 - **Reinforcement learning is planned, not built.** Today it is rules plus a trained ordering model plus a feedback log. The next step is a contextual bandit choosing which next step to show, inside the rule guard. See `docs/PRODUCTION_PLAN.md`.
-- Native-speaker review of the Kannada, Tamil and Telugu strings is still pending.
+- Kannada, Tamil and Telugu next steps use fixed templates, because free AI wording in those languages was ungrammatical in live tests. A native speaker still needs to review the templates.
 - The free OpenRouter backup model is slow; Gemini is primary.
 
 ## 6. Open items, in order
@@ -78,7 +80,7 @@ cd frontend && npx tsc --noEmit && npm run build
 - `docs/Paytm_Street_Saathi_Case_Study.pptx` (10 slides) and `docs/Paytm_Street_Saathi_Case_Study_Deck.pdf`.
 - Slide 1: a hand-drawn scene (customer pays by UPI, vendor forgets what oil, gas and milk cost) that fades in on open, plus the title **Paytm Street Saathi**.
 - Slide 2: the photo of us talking with a vendor, plus the three ranked pains.
-- Slide 4: two field photos at full 3:4, uncropped, plus the 12 met / 10 tried chart.
+- Slide 4: two different field photos (images9 and image2) at full 3:4, uncropped, plus the 12 met / 10 tried chart.
 - Source: `docs/deck_src/`.
   - `sketch.mjs` draws the cover layers with rough.js.
   - `build.js` is the pptxgenjs generator.
