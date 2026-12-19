@@ -71,3 +71,26 @@ Paytm Street Saathi is a **modular monolith** with a mobile-first web UI and a P
 - [ ] The payment proposal expires, rejects reuse and never moves money.
 - [ ] The full script runs in under five minutes, three times in a row, including once through the fallback path.
 - [ ] The case study carries measured accuracy and cost, and every claim is marked fact or assumption.
+
+## 5. Deferred: Self-Hosted Indic LLM (Hex-1) on a Free GPU
+
+**Status:** not started. Live demo runs on OpenRouter/Gemini; this is a post-demo experiment.
+
+**What Hex-1 is.** `budecosystem/hex-1` is a 4B text-only model (Qwen3-4B-Base fine-tune; Hindi, Kannada, Tamil, Telugu, Malayalam; Apache-2.0). It has **no audio input**, so it can only replace the *extraction* step (transcript → JSON). Speech-to-text stays on Gemini / Sarvam / Whisper. It has no hosted API (not on OpenRouter or HF serverless) and no published instruction-following or JSON results, and it was trained on native scripts while our transcripts are mostly romanised Hinglish. Treat quality as unknown until measured.
+
+**Where to run it (no cost).**
+
+| Option | GPU | Use it for | Notes |
+|---|---|---|---|
+| Modal (Starter plan) | T4 / L4 / A10 | **Serving** a real endpoint the app calls | ~$30/month free credits; scales to zero; ~30–60 s cold start, so warm it before a demo |
+| Kaggle notebooks | 2× T4 or P100 | Benchmarking, LoRA fine-tuning | ~30 GPU h/week, 12 h session cap; not a stable server |
+| Google Colab (free) | T4 | Quick experiments | Sessions get recycled; free tier is not meant for hosting web services |
+| This laptop (RTX 3050, 4 GB) | local | Offline fallback | Needs 4-bit GGUF (~2.5 GB) via llama.cpp → Ollama; bf16 (~8 GB) does not fit |
+
+**Integration plan.**
+1. Serve Hex-1 with vLLM on Modal (OpenAI-compatible `/v1/chat/completions`, JSON-guided decoding).
+2. Add a generic `openai_compat` backend in `backend/adapters/llm_backends.py` (`OPENAI_COMPAT_BASE_URL`, `OPENAI_COMPAT_MODEL`, `OPENAI_COMPAT_API_KEY`), reusing the OpenRouter request path. It inherits the number validator, wording guardrail, deterministic fallback and the Model Uptime panel.
+3. Benchmark with `python -m backend.eval.runner --provider openai_compat` next to `openrouter`, plus `qwen3:4b` (instruction-tuned base family) as a control, to see whether the Indic fine-tune actually helps.
+4. If extraction JSON is weak, LoRA fine-tune on Kaggle using the 50-case eval set plus synthetic closes (hold the eval set out).
+
+**Acceptance.** Ship as a selectable backend only if it matches OpenRouter on the 50-case eval (cash, digital, purchases, dues all correct), p95 extraction latency stays under 3 s warm, and zero unsupported numbers reach the vendor. Otherwise keep it as an offline demo talking point only.
