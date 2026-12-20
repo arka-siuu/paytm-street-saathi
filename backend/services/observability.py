@@ -36,7 +36,11 @@ GUARD_LABELS = {
 
 
 def _evals_dir() -> Path:
-    return get_settings().database_path.parent / "evals"
+    """Results written on this machine (data/evals), else the snapshot shipped in the image (evals_snapshot/)."""
+    local = get_settings().database_path.parent / "evals"
+    if any(local.glob("*.json")):
+        return local
+    return Path(__file__).resolve().parents[2] / "evals_snapshot"
 
 
 def _read_json(name: str) -> Any:

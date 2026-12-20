@@ -18,6 +18,8 @@ COPY requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
 COPY backend/ backend/
 COPY scripts/ scripts/
+# Eval and load-test results shown on the Observability tab (the data/ volume would hide data/evals)
+COPY data/evals/*.json evals_snapshot/
 # The 60-second explainer shown in Judge View (served by /api/media/explainer.mp4)
 COPY docs/Paytm_Street_Saathi_Video/Paytm_Street_Saathi_60s.mp4 docs/Paytm_Street_Saathi_Video/
 COPY --from=web /web/dist frontend/dist

@@ -4,6 +4,7 @@
 venv
 models
 data
+!data/evals/*.json
 tmp_audio
 frontend/node_modules
 frontend/dist
