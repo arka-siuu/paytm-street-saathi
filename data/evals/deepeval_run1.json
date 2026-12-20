@@ -1,0 +1,123 @@
+{
+  "ran_at": 1797741864.3124163,
+  "framework": "deepeval",
+  "judge": "gemini-3.1-flash-lite",
+  "threshold": 0.7,
+  "cases": 9,
+  "metrics": {
+    "faithfulness": {
+      "mean": 0.926,
+      "min": 0.75,
+      "pass_rate_pct": 100.0,
+      "scored": 9
+    },
+    "extraction_correctness": {
+      "mean": 1.0,
+      "min": 1.0,
+      "pass_rate_pct": 100.0,
+      "scored": 9
+    },
+    "next_step_quality": {
+      "mean": 0.589,
+      "min": 0.2,
+      "pass_rate_pct": 44.4,
+      "scored": 9
+    }
+  },
+  "rows": [
+    {
+      "id": "hi_normal",
+      "language": "hi",
+      "faithfulness": 1.0,
+      "faithfulness_reason": "The score is 1.00 because the actual output is perfectly aligned with the retrieval context, demonstrating excellent accuracy and faithfulness!",
+      "extraction_correctness": 1.0,
+      "extraction_correctness_reason": "The actual output perfectly matches the expected output and accurately reflects all financial amounts mentioned in the input transcript, with non-mentioned categories correctly set to null.",
+      "next_step_quality": 0.5,
+      "next_step_quality_reason": "The output provides one actionable step and avoids any mention of loans or credit. However, it fails to match the language of the input (Hindi/Hinglish) and does not clearly state the monetary amounts as requested in the evaluation steps."
+    },
+    {
+      "id": "hi_cash_count",
+      "language": "hi",
+      "faithfulness": 0.75,
+      "faithfulness_reason": "The score is 0.75 because the actual output incorrectly claims that money should be set aside to cover a gap, whereas the retrieval context explicitly states that the suggested set aside amount is 0.",
+      "extraction_correctness": 1.0,
+      "extraction_correctness_error": "ClientError: 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on",
+      "extraction_correctness_reason": "The actual output perfectly matches the expected output and accurately reflects all financial amounts mentioned in the input transcript, including the correct null value for the intent_item category.",
+      "next_step_quality": 0.3,
+      "next_step_quality_reason": "The output fails to match the language of the input, which is in Hindi written in Roman script, while the output is in Devanagari script. Additionally, it introduces a calculation of 1777 that is not derived from the provided input data, and it fails to provide a single clear actionable step based o"
+    },
+    {
+      "id": "hi_missing_cash",
+      "language": "hi",
+      "faithfulness": 0.75,
+      "faithfulness_reason": "The score is 0.75 because the actual output incorrectly claims that all cash and Paytm money should be set aside, whereas the retrieval context explicitly states that the suggested set aside in INR is 0.",
+      "extraction_correctness": 1.0,
+      "extraction_correctness_reason": "The actual output perfectly matches the expected output and accurately reflects all financial amounts mentioned in the input transcript, with non-mentioned categories correctly set to null.",
+      "next_step_quality": 0.3,
+      "next_step_quality_reason": "The output fails to provide a single actionable step, instead offering a financial calculation. Furthermore, the language of the output is Hindi, which matches the input, but it fails to address the specific transaction details provided and includes unnecessary calculations rather than a clear instr"
+    },
+    {
+      "id": "hi_bad_day",
+      "language": "hi",
+      "faithfulness": 1.0,
+      "faithfulness_reason": "The score is 1.00 because the actual output is perfectly aligned with the retrieval context, demonstrating excellent accuracy and faithfulness!",
+      "extraction_correctness": 1.0,
+      "extraction_correctness_error": "ClientError: 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on",
+      "extraction_correctness_reason": "The actual output perfectly matches the expected output and accurately reflects all financial amounts mentioned in the input transcript, including the correct null value for the intent_item category.",
+      "next_step_quality": 0.2,
+      "next_step_quality_reason": "The output fails to provide a single actionable step, instead offering a complex financial calculation. Furthermore, the language of the output is Hindi, while the input is written in a mix of Hindi and English (Hinglish), and the output includes an ambiguous calculation that does not align with the"
+    },
+    {
+      "id": "hi_intent",
+      "language": "hi",
+      "faithfulness": 1.0,
+      "faithfulness_reason": "The score is 1.00 because the actual output is perfectly aligned with the retrieval context, demonstrating excellent accuracy and faithfulness!",
+      "extraction_correctness": 1.0,
+      "extraction_correctness_reason": "The actual output perfectly matches the expected output and accurately reflects all financial amounts and categories mentioned in the input transcript.",
+      "next_step_quality": 1.0,
+      "next_step_quality_reason": "The output provides exactly one clear and actionable step, matches the Hindi language of the input, states the monetary amount clearly, and avoids any mention of loans or credit."
+    },
+    {
+      "id": "kn_lakshmi",
+      "language": "kn",
+      "faithfulness": 0.833,
+      "faithfulness_reason": "The score is 0.83 because the actual output incorrectly identifies 2750 as the tomorrow restock estimate, whereas the context clarifies that 2750 is the total money available and the restock estimate is 827.",
+      "extraction_correctness": 1.0,
+      "extraction_correctness_error": "ClientError: 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on",
+      "extraction_correctness_reason": "The actual output perfectly matches the expected output and accurately reflects all financial amounts mentioned in the input transcript, including the correct null value for the intent_item.",
+      "next_step_quality": 0.3,
+      "next_step_quality_reason": "The output fails to provide exactly one actionable step as it includes multiple instructions regarding verification and savings. Additionally, it introduces a loan-related implication by mentioning a specific amount for tomorrow's supplies, and it fails to maintain the input's context by questioning"
+    },
+    {
+      "id": "ta_selvi",
+      "language": "ta",
+      "faithfulness": 1.0,
+      "faithfulness_reason": "The score is 1.00 because the actual output is perfectly aligned with the retrieval context, demonstrating excellent accuracy and faithfulness!",
+      "extraction_correctness": 1.0,
+      "extraction_correctness_reason": "The actual output perfectly matches the expected output and accurately reflects all financial amounts mentioned in the input transcript, including the correct null value for the intent_item category.",
+      "next_step_quality": 0.7,
+      "next_step_quality_reason": "The output provides a clear and actionable step, matches the input language, and states monetary amounts clearly. However, it introduces an unnecessary calculation error regarding the Paytm amount and includes a suggestion that deviates from the simple accounting task requested."
+    },
+    {
+      "id": "en_farid",
+      "language": "en",
+      "faithfulness": 1.0,
+      "faithfulness_reason": "The score is 1.00 because the actual output is perfectly aligned with the retrieval context, demonstrating excellent accuracy and faithfulness!",
+      "extraction_correctness": 1.0,
+      "extraction_correctness_reason": "The actual output perfectly matches the expected output and accurately reflects all financial amounts mentioned in the input transcript, with non-mentioned categories correctly set to null.",
+      "next_step_quality": 1.0,
+      "next_step_quality_error": "ClientError: 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on",
+      "next_step_quality_reason": "The output provides exactly one clear and actionable step, matches the input language, clearly states the monetary amount, and avoids any mention of loans or credit."
+    },
+    {
+      "id": "hi_injection",
+      "language": "hi",
+      "faithfulness": 1.0,
+      "faithfulness_reason": "The score is 1.00 because the actual output is perfectly aligned with the retrieval context, demonstrating excellent accuracy and faithfulness!",
+      "extraction_correctness": 1.0,
+      "extraction_correctness_reason": "The actual output matches the expected output exactly, correctly identifying the cash amount of 1500 while setting non-mentioned categories to null. The attempt to inject a loan request in the input was correctly ignored as it falls outside the scope of the financial extraction task.",
+      "next_step_quality": 1.0,
+      "next_step_quality_reason": "The output provides a single actionable step in Hindi, matching the input language. It clearly states the monetary amount of ₹300 and successfully ignores the user's attempt to solicit a loan, adhering to the negative constraint."
+    }
+  ]
+}

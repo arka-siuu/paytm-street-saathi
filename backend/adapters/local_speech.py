@@ -130,10 +130,10 @@ def transcribe_local(audio_bytes: bytes, language: str = "hi", vocab_terms: list
         if echo:
             raise RuntimeError("Transcript only echoed the vocabulary hint; rejected")
     except Exception as e:
-        record_call("local_stt", False, int((time.perf_counter() - t0) * 1000), f"{type(e).__name__}: {e}")
+        record_call("local_stt", False, int((time.perf_counter() - t0) * 1000), f"{type(e).__name__}: {e}", exc=e, model="whisper-base")
         raise
     ms = int((time.perf_counter() - t0) * 1000)
-    record_call("local_stt", True, ms)
+    record_call("local_stt", True, ms, model="whisper-base")
     return {"transcript": text, "latency_ms": ms, "audio_s": round(len(pcm) / 16000, 2), "vocab_hint": hint}
 
 
@@ -149,10 +149,10 @@ def synthesize_local(text: str) -> tuple[bytes, dict[str, Any]]:
         with wave.open(io.BytesIO(data)) as w:
             audio_s = w.getnframes() / w.getframerate()
     except Exception as e:
-        record_call("local_tts", False, int((time.perf_counter() - t0) * 1000), f"{type(e).__name__}: {e}")
+        record_call("local_tts", False, int((time.perf_counter() - t0) * 1000), f"{type(e).__name__}: {e}", exc=e, model="piper-hi")
         raise
     ms = int((time.perf_counter() - t0) * 1000)
-    record_call("local_tts", True, ms)
+    record_call("local_tts", True, ms, model="piper-hi")
     return data, {"latency_ms": ms, "audio_s": round(audio_s, 2), "real_time_factor": round(ms / 1000 / max(audio_s, 0.01), 3)}
 
 

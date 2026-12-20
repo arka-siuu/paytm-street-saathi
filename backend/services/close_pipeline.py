@@ -45,7 +45,41 @@ def is_ai_enabled(conn: sqlite3.Connection) -> bool:
     return (row["value"].lower() == "true") if row else True
 
 
-def run_voice_close(
+OFFLINE_PROVIDERS = ("deterministic_local", "fallback_local", "cached_replay", "deterministic_template")
+
+
+def _log_guardrails(extraction: Any, ext_meta: Any, exp_meta: Any, next_step: dict[str, Any], followup_answer: str | None) -> None:
+    """One event per guardrail per close, so the Observability tab can show pass and fallback rates."""
+    from backend.observability import telemetry
+
+    live = ext_meta.provider not in OFFLINE_PROVIDERS
+    events = [
+        ("number_validator", bool(next_step["number_validator_passed"]), None),
+        ("wording_guard", bool(next_step["wording_validator_passed"]), None),
+        ("ai_wording_accepted", exp_meta.provider != "deterministic_template", exp_meta.model),
+        ("live_extraction", live, ext_meta.provider),
+        ("no_followup_needed", not (extraction.needs_followup and not followup_answer), None),
+        ("injection_clean", not extraction.prompt_injection_detected, None),
+    ]
+    for name, ok, detail in events:
+        telemetry.log("guard", name, ok, 0, model=detail, op_name="live" if live else "offline")
+
+def run_voice_close(*args: Any, **kwargs: Any) -> dict[str, Any]:
+    """Run one close, timed end to end for the Observability tab."""
+    from backend.observability import telemetry
+
+    t0 = time.perf_counter()
+    try:
+        result = _run_voice_close(*args, **kwargs)
+    except BaseException:
+        telemetry.log("span", "close_pipeline", False, (time.perf_counter() - t0) * 1000, op_name="failed")
+        raise
+    mode = "offline" if result.get("provider_used") in OFFLINE_PROVIDERS else "live"
+    telemetry.log("span", "close_pipeline", True, (time.perf_counter() - t0) * 1000, op_name=mode)
+    return result
+
+
+def _run_voice_close(
     conn: sqlite3.Connection,
     vendor_id: str,
     *,
@@ -134,6 +168,7 @@ def run_voice_close(
         tmp_path.write_bytes(audio_bytes)
         try:
             stt_row = conn.execute("SELECT value FROM system_settings WHERE key = 'stt_provider'").fetchone()
+            conn.commit()  # release the write lock before a network call (audit steps so far are kept)
             transcript_text, stt_confidence, stt_meta = transcribe_audio_bytes(
                 audio_bytes, audio_mime_type, language=lang,
                 provider_override=stt_row["value"] if stt_row else None,
@@ -194,6 +229,7 @@ def run_voice_close(
         extraction_input = f"{mask_res.masked_text}. {masked_fu}"
 
     # 7. Structured Extraction (AI)
+    conn.commit()  # release the write lock before a network call (audit steps so far are kept)
     extraction, ext_meta = extract_close_record(
         extraction_input,
         language=lang,
@@ -326,6 +362,7 @@ def run_voice_close(
         "cash_gap_inr": gap["cash_gap_inr"],
         "suggested_set_aside_inr": gap["suggested_set_aside_inr"],
     }
+    conn.commit()  # release the write lock before a network call (audit steps so far are kept)
     explanation_text, llm_passed_first_try, exp_meta = generate_validated_explanation(
         gap["next_step_type"],
         supplied_numbers,
@@ -350,6 +387,7 @@ def run_voice_close(
         "show_mock_partner_offer": gap["cash_gap_inr"] > 0,
         "partner_offer_label": "Mock Partner Offer — Partner Decides (Not an Approval)" if gap["cash_gap_inr"] > 0 else None,
     }
+    _log_guardrails(extraction, ext_meta, exp_meta, next_step_obj, followup_answer)
     append_step(
         conn, run_id, seq=seq, stage="explanation_and_validation", tool="number_and_wording_validator",
         input_payload={"supplied_numbers": supplied_numbers, "next_step_type": gap["next_step_type"]},

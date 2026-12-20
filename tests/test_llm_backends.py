@@ -89,8 +89,49 @@ def test_openrouter_failure_falls_back_and_never_leaks_key(monkeypatch):
     assert rec.cash_sales_inr == 1800
 
     stats = llm_backends.provider_stats_snapshot()["providers"]["openrouter"]
-    assert stats["failures"] == 2 and stats["success_rate_pct"] == 0.0
+    # A rate limit is not retried on the same model: a daily limit will not clear in a second.
+    assert stats["failures"] == 1 and stats["success_rate_pct"] == 0.0
     assert "SECRET" not in json.dumps(stats)
+
+
+def test_server_error_is_retried_once_then_falls_back(monkeypatch):
+    monkeypatch.setenv("OPENROUTER_API_KEY", "sk-or-SECRET")
+    _mock_http(monkeypatch, lambda req: httpx.Response(503, json={"error": "busy"}))
+    rec, meta = extract_close_record("Aaj 1800 cash aaya", "hi", provider_override="openrouter")
+    assert meta.is_fallback and rec.cash_sales_inr == 1800
+    assert llm_backends.provider_stats_snapshot()["providers"]["openrouter"]["failures"] == 2
+
+
+def test_gemini_rate_limit_moves_to_lighter_gemini_model(monkeypatch):
+    monkeypatch.setenv("GOOGLE_API_KEY", "g-SECRET")
+    monkeypatch.setenv("GEMINI_FALLBACK_MODELS", "gemini-3.1-flash-lite")
+    seen = []
+
+    def handler(req: httpx.Request):
+        seen.append(req.url.path.split("/")[-1])
+        if "flash-lite" in req.url.path:
+            body = {"candidates": [{"content": {"parts": [{"text": '{"cash_sales_inr": 1800}'}]}}], "usageMetadata": {}}
+            return httpx.Response(200, json=body)
+        return httpx.Response(429, json={"error": "quota"})
+
+    _mock_http(monkeypatch, handler)
+    from backend.adapters.language import _call_live_llm_json
+
+    data, meta = _call_live_llm_json("p", "s", "gemini")
+    assert data["cash_sales_inr"] == 1800 and meta.model == "gemini-3.1-flash-lite"
+    assert seen == ["gemini-2.5-flash:generateContent", "gemini-3.1-flash-lite:generateContent"]
+
+
+def test_telemetry_records_percentiles_and_error_kinds(monkeypatch):
+    from backend.observability import telemetry
+
+    for ms in [100, 200, 300, 400, 5000]:
+        telemetry.log("model", "probe", True, ms, op_name="extract")
+    telemetry.log("model", "probe", False, 50, op_name="extract", error_kind="rate_limit")
+    g = telemetry.grouped("model", "name")["probe"]
+    assert g["count"] == 6 and g["errors"] == 1 and g["error_kinds"] == {"rate_limit": 1}
+    assert g["p50_ms"] == 300 and g["p99_ms"] == 5000 and g["max_ms"] == 5000
+    assert "saathi_model_call_latency_ms_bucket" in telemetry.prometheus_text()
 
 
 def test_gemini_key_sent_in_header_not_url(monkeypatch):

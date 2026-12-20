@@ -8,7 +8,8 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi.responses import PlainTextResponse
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -30,6 +31,27 @@ from backend.services.close_pipeline import ClosePipelineError, _hydrate_close_r
 from backend.services.consent import get_consent_script, grant_consent, has_active_consent, list_consents, revoke_consent
 
 app = FastAPI(title="Paytm Street Saathi API", version="1.0.0")
+
+
+@app.middleware("http")
+async def _time_requests(request: Request, call_next):
+    """Record latency and status of every product API call (dashboard polling is left out)."""
+    import time as _t
+
+    from backend.observability import telemetry
+
+    t0 = _t.perf_counter()
+    status = 500
+    try:
+        response = await call_next(request)
+        status = response.status_code
+        return response
+    finally:
+        path = request.url.path
+        if path.startswith("/api/") and not path.startswith(("/api/ops/", "/api/analytics/")):
+            route = getattr(request.scope.get("route"), "path", path)
+            telemetry.log("http", f"{request.method} {route}", status < 500, (_t.perf_counter() - t0) * 1000,
+                          status=status, op_name="api")
 
 app.add_middleware(
     CORSMiddleware,
@@ -642,6 +664,22 @@ def get_single_trace(run_id: str) -> dict[str, Any]:
         if not trace:
             raise HTTPException(status_code=404, detail="Trace not found")
         return trace
+
+
+@app.get("/api/ops/observability")
+def ops_observability(window: str = Query("all", pattern="^(1h|24h|7d|all)$")) -> dict[str, Any]:
+    """Latency percentiles, error kinds, fallbacks, guardrails and eval scores for the Observability tab."""
+    from backend.services import observability
+
+    return observability.board(window)
+
+
+@app.get("/metrics", response_class=PlainTextResponse)
+def prometheus_metrics() -> str:
+    """Prometheus scrape endpoint (Grafana can chart the same numbers)."""
+    from backend.observability import telemetry
+
+    return telemetry.prometheus_text()
 
 
 @app.get("/api/ops/model-board")

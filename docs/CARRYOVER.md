@@ -43,6 +43,7 @@ cd frontend && npx tsc --noEmit && npm run build
 | Vendor phone | Native script (hi/kn/ta/te/en), donut showing where the money went, kept amount, bell | `frontend/src/components/VendorView.tsx` |
 | Owner dashboard | Design-doc page 5 | Operator Console → Overview / How it happened |
 | **Models tab** | Each model up/ready/down (with the reason, e.g. "daily limit reached"), calls, p50 latency, latency bars, estimated ₹ cost, cost per close, and the roadmap from rules to reinforcement learning | Operator Console → Models (`/api/ops/model-board`) |
+| **Observability tab** | p50/p90/p95/p99/max per actual model and operation, error kinds, retries and fallbacks, live vs offline close time, guardrail pass rates, golden set, DeepEval and RAGAS scores, load tests, per-route API time; `/metrics` for Prometheus. See `docs/OBSERVABILITY.md` | Operator Console → Observability (`/api/ops/observability`) |
 | **Analytics tab** | Design-doc page 6: active businesses, % recording 4 of 7 days, earned per day by zone, 14-day zone trend, where the money goes, habit funnel, open intents, **data schema** with row counts and columns | Operator Console → Analytics (`/api/analytics/zones`, `/api/analytics/schema`) |
 | Decision model | `saathi-decision-mini-v1`, 0.86M params, trained by us; orders the cards. Rules still guard every yes/no | `backend/ml/` |
 
@@ -68,6 +69,8 @@ For 13 tested phrases with the expected results, see `docs/TEST_CASES.md`.
 - The free OpenRouter backup model is slow; Gemini is primary.
 
 ## 6. Open items, in order
+
+0. Kannada and Tamil templates give two instructions in one reply (DeepEval next-step quality 0.2). Split the Paytm-mismatch note from the step.
 
 1. Enable billing or a Sarvam key for voice, then re-test all 5 languages.
 2. Replace the sample zone stats with pooled Paytm settlement data once the minimum is met (the real-time margin comparison in the bell then becomes real).

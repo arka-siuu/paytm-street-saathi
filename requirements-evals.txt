@@ -1,0 +1,21 @@
+# Eval-only tools, in their own venv so they never touch the app's dependencies:
+#   python3 -m venv .venv-evals
+#   .venv-evals/bin/pip install -r requirements-evals.txt
+#   .venv-evals/bin/pip install --no-deps ragas==0.4.4
+# ragas is installed without deps because it pulls scikit-network (test-set generation only),
+# which has no Python 3.14 build; its runtime deps are listed below.
+deepeval==4.3.7
+langchain-google-genai==4.6.0
+google-genai==3.12.0
+langchain==1.7.0
+langchain-core==1.9.5
+langchain-community==0.4.2
+langchain-openai==1.8.11
+datasets==5.2.0
+instructor==1.18.0
+appdirs
+diskcache
+nest-asyncio
+networkx
+tiktoken
+typer

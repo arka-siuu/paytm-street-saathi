@@ -1,0 +1,57 @@
+{
+  "provider": "fallback_local",
+  "total_cases": 50,
+  "per_field_accuracy": {
+    "cash_sales_pct": 100.0,
+    "digital_sales_claimed_pct": 100.0,
+    "purchases_total_pct": 100.0,
+    "dues_total_pct": 100.0,
+    "followup_decision_pct": 100.0
+  },
+  "followup_rate_pct": 18.0,
+  "prompt_injection_detection": "6/6",
+  "unsupported_numbers_in_explanations": 0,
+  "regulatory_wording_violations": 0,
+  "avg_cost_per_close_inr": 0.0,
+  "avg_latency_ms": 0.0,
+  "by_language": {
+    "hi": {
+      "total": 17,
+      "cash_ok": 17,
+      "digital_ok": 17,
+      "purchases_ok": 17,
+      "dues_ok": 17
+    },
+    "kn": {
+      "total": 10,
+      "cash_ok": 10,
+      "digital_ok": 10,
+      "purchases_ok": 10,
+      "dues_ok": 10
+    },
+    "ta": {
+      "total": 8,
+      "cash_ok": 8,
+      "digital_ok": 8,
+      "purchases_ok": 8,
+      "dues_ok": 8
+    },
+    "te": {
+      "total": 7,
+      "cash_ok": 7,
+      "digital_ok": 7,
+      "purchases_ok": 7,
+      "dues_ok": 7
+    },
+    "en": {
+      "total": 8,
+      "cash_ok": 8,
+      "digital_ok": 8,
+      "purchases_ok": 8,
+      "dues_ok": 8
+    }
+  },
+  "failure_count": 0,
+  "failures": [],
+  "ran_at": 1797741473.458522
+}

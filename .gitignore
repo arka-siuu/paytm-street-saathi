@@ -21,3 +21,6 @@ tmp_audio/
 Thumbs.db
 models/
 data/tts_cache/
+.venv-evals/
+data/evals/*.log
+data/telemetry.db

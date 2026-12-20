@@ -230,7 +230,7 @@ def init_db(db_path: Path | None = None) -> Path:
 def get_conn(db_path: Path | None = None) -> Iterator[sqlite3.Connection]:
     path = db_path or get_settings().database_path
     path.parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(str(path))
+    conn = sqlite3.connect(str(path), timeout=30)  # queue behind a busy writer instead of failing
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON;")
     try:

@@ -15,6 +15,7 @@ import { AIInsightsPanel } from "./AIInsightsPanel";
 import { ProviderHealthPanel } from "./ProviderHealthPanel";
 import { formatINR, playSoundboxChime } from "../speech";
 import { ModelsBoard } from "./ModelsBoard";
+import { ObservabilityBoard } from "./ObservabilityBoard";
 import { AnalyticsBoard } from "./AnalyticsBoard";
 import { BusinessList, Overview, HowItHappened, ConsoleHeader } from "./OwnerDashboard";
 
@@ -26,7 +27,7 @@ interface Props {
   onSelectVendor?: (id: string) => void;
 }
 
-type Tab = "overview" | "how" | "models" | "analytics" | "hood";
+type Tab = "overview" | "how" | "models" | "observability" | "analytics" | "hood";
 
 export const OperatorConsole: React.FC<Props> = ({ vendorId, health, summary, onRefresh, onSelectVendor }) => {
   const [tab, setTab] = useState<Tab>("overview");
@@ -121,6 +122,7 @@ export const OperatorConsole: React.FC<Props> = ({ vendorId, health, summary, on
             ["overview", "Overview"],
             ["how", "How it happened"],
             ["models", "Models"],
+            ["observability", "Observability"],
             ["analytics", "Analytics"],
             ["hood", "Under the hood"],
           ] as [Tab, string][]).map(([id, label]) => (
@@ -141,6 +143,7 @@ export const OperatorConsole: React.FC<Props> = ({ vendorId, health, summary, on
         {tab === "overview" && <Overview summary={summary} trace={activeTrace} onOpenHow={() => setTab("how")} />}
         {tab === "how" && <HowItHappened trace={activeTrace} summary={summary} full />}
         {tab === "models" && <ModelsBoard />}
+        {tab === "observability" && <ObservabilityBoard />}
         {tab === "analytics" && <AnalyticsBoard />}
         {tab === "hood" && (
     <div className="space-y-4">

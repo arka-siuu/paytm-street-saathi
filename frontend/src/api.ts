@@ -53,6 +53,7 @@ export const api = {
   ageIntents: (vendorId: string, days = 3) =>
     request<any>(`/api/demo/intents/age?vendor_id=${vendorId}&days=${days}`, { method: "POST" }),
   modelBoard: () => request<any>("/api/ops/model-board"),
+  observability: (window = "all") => request<any>(`/api/ops/observability?window=${window}`),
   zoneAnalytics: () => request<any>("/api/analytics/zones"),
   dataSchema: () => request<any[]>("/api/analytics/schema"),
   probeProviders: () => request<any>("/api/ops/providers/probe?role=ops", { method: "POST" }),

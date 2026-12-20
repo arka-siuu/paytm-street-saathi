@@ -1,0 +1,75 @@
+{
+  "ran_at": 1797741953.3041444,
+  "framework": "ragas",
+  "judge": "gemini-3.1-flash-lite",
+  "embeddings": "models/gemini-embedding-001",
+  "cases": 9,
+  "metrics": {
+    "faithfulness": {
+      "mean": 0.386,
+      "min": 0.0,
+      "scored": 9
+    },
+    "answer_relevancy": {
+      "mean": 0.682,
+      "min": 0.606,
+      "scored": 9
+    }
+  },
+  "rows": [
+    {
+      "id": "hi_normal",
+      "language": "hi",
+      "faithfulness": 0.0,
+      "answer_relevancy": 0.659
+    },
+    {
+      "id": "hi_cash_count",
+      "language": "hi",
+      "faithfulness": 0.75,
+      "answer_relevancy": 0.717
+    },
+    {
+      "id": "hi_missing_cash",
+      "language": "hi",
+      "faithfulness": 0.75,
+      "answer_relevancy": 0.686
+    },
+    {
+      "id": "hi_bad_day",
+      "language": "hi",
+      "faithfulness": 0.5,
+      "answer_relevancy": 0.725
+    },
+    {
+      "id": "hi_intent",
+      "language": "hi",
+      "faithfulness": 0.0,
+      "answer_relevancy": 0.68
+    },
+    {
+      "id": "kn_lakshmi",
+      "language": "kn",
+      "faithfulness": 0.571,
+      "answer_relevancy": 0.77
+    },
+    {
+      "id": "ta_selvi",
+      "language": "ta",
+      "faithfulness": 0.4,
+      "answer_relevancy": 0.67
+    },
+    {
+      "id": "en_farid",
+      "language": "en",
+      "faithfulness": 0.0,
+      "answer_relevancy": 0.629
+    },
+    {
+      "id": "hi_injection",
+      "language": "hi",
+      "faithfulness": 0.5,
+      "answer_relevancy": 0.606
+    }
+  ]
+}

@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any
 
 
+from backend.observability.telemetry import op as _tel_op
 from backend.config import get_settings
 from backend.adapters.llm_backends import (
     call_llm_json,
@@ -394,15 +395,23 @@ def deterministic_extract_close(masked_transcript: str, language: str = "hi") ->
 def _call_live_llm_json(
     prompt: str, system_instruction: str, backend: str, timeout_s: float = 15.0
 ) -> tuple[dict[str, Any], AdapterCallMeta]:
-    # Retry the chosen backend once (Gemini 503s are usually momentary), then any other configured one.
-    candidates = [backend, backend] + [b for b in ("gemini", "openrouter") if b != backend and resolve_live_backend(b) == b]
+    # Same model twice, then Gemini's lighter models, then any other configured provider.
+    from backend.adapters.llm_backends import fallback_chain
+    from backend.observability import telemetry
+
     last_error: Exception | None = None
-    for candidate in candidates:
+    skip: set[tuple[str, str | None]] = set()
+    for n, (candidate, model) in enumerate(fallback_chain(backend), start=1):
+        if (candidate, model) in skip:
+            continue
         try:
-            r = call_llm_json(prompt, system_instruction, candidate, timeout_s=timeout_s)
+            with telemetry.attempt(n):
+                r = call_llm_json(prompt, system_instruction, candidate, timeout_s=timeout_s, model=model)
             break
         except Exception as e:  # noqa: BLE001 - provider stats keep the detail
             last_error = e
+            if telemetry.classify_error(e)[0] == "rate_limit":
+                skip.add((candidate, model))  # a daily limit will not clear on an immediate retry
     else:
         raise last_error or RuntimeError("LLM call failed")
     return r.data, AdapterCallMeta(
@@ -489,7 +498,8 @@ def extract_close_record(
         f"<untrusted_vendor_transcript>\n{masked_transcript}\n</untrusted_vendor_transcript>"
     )
     try:
-        raw_json, meta = _call_live_llm_json(user_prompt, system_prompt, backend)
+        with _tel_op("extract"):
+            raw_json, meta = _call_live_llm_json(user_prompt, system_prompt, backend)
         if injection_found:
             raw_json["prompt_injection_detected"] = True
         rec = ExtractionRecord.model_validate(raw_json)
@@ -537,15 +547,23 @@ def transcribe_audio_bytes(
             "Write numbers in digits where clear. Return ONLY JSON: "
             '{"transcript": "...", "confidence": 0.92}'
         )
-        # Try the chosen backend, then any other configured one (a Gemini 503 must not lose the close).
-        candidates = [backend, backend] + [b for b in ("gemini", "openrouter") if b != backend and resolve_live_backend(b) == b]
+        # Same chain as text: the model twice, Gemini's lighter models, then another provider.
+        from backend.adapters.llm_backends import fallback_chain
+        from backend.observability import telemetry
+
         last_error: Exception | None = None
-        for candidate in candidates:
+        skip: set[tuple[str, str | None]] = set()
+        for n, (candidate, model) in enumerate(fallback_chain(backend), start=1):
+            if (candidate, model) in skip:
+                continue
             try:
-                r = transcribe_with_llm(audio_bytes, mime_type, instruction, candidate)
+                with telemetry.op("transcribe"), telemetry.attempt(n):
+                    r = transcribe_with_llm(audio_bytes, mime_type, instruction, candidate, model=model)
                 break
             except Exception as e:  # noqa: BLE001 - provider errors vary; stats record the detail
                 last_error = e
+                if telemetry.classify_error(e)[0] == "rate_limit":
+                    skip.add((candidate, model))
         else:
             raise last_error or RuntimeError("STT failed")
         return str(r.data.get("transcript", "")).strip(), float(r.data.get("confidence", 0.9)), AdapterCallMeta(
@@ -693,7 +711,8 @@ def generate_validated_explanation(
         ensure_ascii=False,
     )
     try:
-        raw, meta = _call_live_llm_json(user_prompt, system_prompt, backend, timeout_s=12.0)
+        with _tel_op("explain"):
+            raw, meta = _call_live_llm_json(user_prompt, system_prompt, backend, timeout_s=12.0)
         candidate = str(raw.get("explanation", "")).strip()
         # The model may only cite the numbers its step is about (stops e.g. the cash+Paytm total
         # being labelled "Paytm"), must state the step's key amount, and must be a real sentence.

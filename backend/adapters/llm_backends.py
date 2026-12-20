@@ -44,7 +44,11 @@ _LOCK = threading.Lock()
 _STARTED_AT = time.time()
 
 
-def record_call(provider: str, ok: bool, latency_ms: int, error: str | None = None) -> None:
+def record_call(provider: str, ok: bool, latency_ms: int, error: str | None = None, *, exc: BaseException | None = None,
+                model: str | None = None, tokens_in: int = 0, tokens_out: int = 0, cost_inr: float = 0.0) -> None:
+    from backend.observability import telemetry
+
+    telemetry.log_model_call(provider, ok, latency_ms, model=model, error=exc, tokens_in=tokens_in, tokens_out=tokens_out, cost_inr=cost_inr)
     with _LOCK:
         s = _STATS.setdefault(provider, _ProviderStats())
         s.calls += 1
@@ -171,15 +175,18 @@ def _parse_json_text(text: str) -> dict[str, Any]:
     return json.loads(text)
 
 
-def _timed(provider: str, fn):
+def _timed(provider: str, fn, model: str | None = None, record_success: bool = True):
+    """Run one provider call. Failures are always recorded; a success is recorded here unless the
+    caller records it itself once it knows the token counts and cost."""
     t0 = time.perf_counter()
     try:
         result = fn()
     except Exception as e:
-        record_call(provider, False, int((time.perf_counter() - t0) * 1000), f"{type(e).__name__}: {e}")
+        record_call(provider, False, int((time.perf_counter() - t0) * 1000), f"{type(e).__name__}: {e}", exc=e, model=model)
         raise
     latency_ms = int((time.perf_counter() - t0) * 1000)
-    record_call(provider, True, latency_ms)
+    if record_success:
+        record_call(provider, True, latency_ms, model=model)
     return result, latency_ms
 
 
@@ -237,9 +244,10 @@ def gemini_tts_wav(text: str, lang: str = "hi", voice: str = "Kore", timeout_s: 
         r.raise_for_status()
         b64 = r.json()["candidates"][0]["content"]["parts"][0]["inlineData"]["data"]
     except Exception as e:  # noqa: BLE001
-        record_call("gemini_tts", False, int((time.perf_counter() - t0) * 1000), f"{type(e).__name__}: {str(e)[:160]}")
+        record_call("gemini_tts", False, int((time.perf_counter() - t0) * 1000), f"{type(e).__name__}: {str(e)[:160]}",
+                    exc=e, model="gemini-2.5-flash-preview-tts")
         raise
-    record_call("gemini_tts", True, int((time.perf_counter() - t0) * 1000))
+    record_call("gemini_tts", True, int((time.perf_counter() - t0) * 1000), model="gemini-2.5-flash-preview-tts")
     pcm = base64.b64decode(b64)
     import io, wave
 
@@ -264,10 +272,12 @@ def gemini_tts_wav(text: str, lang: str = "hi", voice: str = "Kore", timeout_s: 
     return wav
 
 
-def _gemini_generate(parts: list[dict[str, Any]], system_instruction: str | None, temperature: float, timeout_s: float) -> BackendResult:
+def _gemini_generate(parts: list[dict[str, Any]], system_instruction: str | None, temperature: float, timeout_s: float,
+                     model: str | None = None) -> BackendResult:
     settings = get_settings()
+    model = model or settings.gemini_model
     # Key goes in a header, never the URL, so httpx error messages (shown in the uptime panel) cannot leak it.
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{settings.gemini_model}:generateContent"
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
     headers = {"x-goog-api-key": settings.google_api_key}
     payload: dict[str, Any] = {
         "contents": [{"role": "user", "parts": parts}],
@@ -283,11 +293,12 @@ def _gemini_generate(parts: list[dict[str, Any]], system_instruction: str | None
             body = resp.json()
         return _parse_json_text(body["candidates"][0]["content"]["parts"][0]["text"]), body.get("usageMetadata", {})
 
-    (data, usage), latency_ms = _timed("gemini", call)
+    (data, usage), latency_ms = _timed("gemini", call, model=model, record_success=False)
     tok_in = int(usage.get("promptTokenCount", 0))
-    tok_out = int(usage.get("candidatesTokenCount", 0))
+    tok_out = int(usage.get("candidatesTokenCount", 0)) + int(usage.get("thoughtsTokenCount", 0))
     cost = tok_in * settings.input_token_cost_inr + tok_out * settings.output_token_cost_inr
-    return BackendResult(data, "gemini", settings.gemini_model, tok_in, tok_out, round(cost, 6), latency_ms)
+    record_call("gemini", True, latency_ms, model=model, tokens_in=tok_in, tokens_out=tok_out, cost_inr=round(cost, 6))
+    return BackendResult(data, "gemini", model, tok_in, tok_out, round(cost, 6), latency_ms)
 
 
 # --------------------------------------------------------------------------------------
@@ -321,13 +332,14 @@ def _openrouter_chat(content: list[dict[str, Any]] | str, system_instruction: st
             raise RuntimeError(str(body["error"])[:200])
         return _parse_json_text(body["choices"][0]["message"]["content"]), body.get("usage", {})
 
-    (data, usage), latency_ms = _timed("openrouter", call)
+    (data, usage), latency_ms = _timed("openrouter", call, model=model, record_success=False)
     tok_in = int(usage.get("prompt_tokens", 0))
     tok_out = int(usage.get("completion_tokens", 0))
     if usage.get("cost") is not None:
         cost = float(usage["cost"]) * USD_TO_INR
     else:
         cost = tok_in * settings.input_token_cost_inr + tok_out * settings.output_token_cost_inr
+    record_call("openrouter", True, latency_ms, model=model, tokens_in=tok_in, tokens_out=tok_out, cost_inr=round(cost, 6))
     return BackendResult(data, "openrouter", model, tok_in, tok_out, round(cost, 6), latency_ms)
 
 
@@ -371,7 +383,7 @@ def _ollama_chat(prompt: str, system_instruction: str | None, temperature: float
             resp.raise_for_status()
             return resp.json()
 
-    body, latency_ms = _timed("ollama", call)
+    body, latency_ms = _timed("ollama", call, model=model)
     return BackendResult(
         _parse_json_text(body["message"]["content"]),
         "ollama",
@@ -387,9 +399,32 @@ def _ollama_chat(prompt: str, system_instruction: str | None, temperature: float
 # Public entry points used by language.py
 # --------------------------------------------------------------------------------------
 
-def call_llm_json(prompt: str, system_instruction: str, backend: str, timeout_s: float = 15.0, temperature: float = 0.1) -> BackendResult:
+def fallback_chain(backend: str) -> list[tuple[str, str | None]]:
+    """Ordered (backend, model) attempts for one request.
+
+    1. the chosen backend, twice (a Gemini 503 is usually momentary);
+    2. Gemini's lighter models from GEMINI_FALLBACK_MODELS: same key and project, but each model
+       has its own quota, so a daily limit on 2.5 Flash does not stop the close;
+    3. any other configured provider (OpenRouter).
+    One project and one key: we do not rotate keys to get around free-tier limits.
+    """
+    import os
+
+    chain: list[tuple[str, str | None]] = [(backend, None), (backend, None)]
+    if resolve_live_backend("gemini") == "gemini":
+        for m in [m.strip() for m in os.getenv("GEMINI_FALLBACK_MODELS", "gemini-3.1-flash-lite").split(",") if m.strip()]:
+            if m != get_settings().gemini_model:
+                chain.append(("gemini", m))
+    for b in ("gemini", "openrouter"):
+        if b != backend and resolve_live_backend(b) == b:
+            chain.append((b, None))
+    return chain
+
+
+def call_llm_json(prompt: str, system_instruction: str, backend: str, timeout_s: float = 15.0, temperature: float = 0.1,
+                  model: str | None = None) -> BackendResult:
     if backend == "gemini":
-        return _gemini_generate([{"text": prompt}], system_instruction, temperature, timeout_s)
+        return _gemini_generate([{"text": prompt}], system_instruction, temperature, timeout_s, model=model)
     if backend == "openrouter":
         return _openrouter_chat(prompt, system_instruction, temperature, timeout_s, get_settings().openrouter_model)
     if backend == "ollama":
@@ -398,11 +433,12 @@ def call_llm_json(prompt: str, system_instruction: str, backend: str, timeout_s:
     raise ValueError(f"Unknown live backend: {backend}")
 
 
-def transcribe_with_llm(audio_bytes: bytes, mime_type: str, instruction: str, backend: str, timeout_s: float = 25.0) -> BackendResult:
+def transcribe_with_llm(audio_bytes: bytes, mime_type: str, instruction: str, backend: str, timeout_s: float = 25.0,
+                        model: str | None = None) -> BackendResult:
     if backend == "gemini":
         b64 = base64.b64encode(audio_bytes).decode("ascii")
         return _gemini_generate(
-            [{"text": instruction}, {"inline_data": {"mime_type": mime_type, "data": b64}}], None, 0.0, timeout_s
+            [{"text": instruction}, {"inline_data": {"mime_type": mime_type, "data": b64}}], None, 0.0, timeout_s, model=model
         )
     if backend == "openrouter":
         wav = convert_to_wav(audio_bytes, mime_type)
@@ -430,7 +466,7 @@ def transcribe_with_sarvam(audio_bytes: bytes, mime_type: str, language: str, ti
             resp.raise_for_status()
             return resp.json()
 
-    body, latency_ms = _timed("sarvam", call)
+    body, latency_ms = _timed("sarvam", call, model=settings.sarvam_stt_model)
     return BackendResult(
         {"transcript": body.get("transcript", ""), "confidence": 0.90},
         "sarvam",

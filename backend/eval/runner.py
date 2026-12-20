@@ -159,8 +159,17 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Run Street Saathi evaluation benchmark.")
     parser.add_argument("--provider", default="fallback_local", choices=["fallback_local", "gemini", "openrouter", "ollama"])
     parser.add_argument("--limit", type=int, default=None)
+    parser.add_argument("--save", action="store_true", help="Also write data/evals/benchmark_<provider>.json for the Observability tab")
     args = parser.parse_args()
     result = run_eval(provider=args.provider, limit=args.limit)
+    if args.save:
+        import time
+
+        from backend.config import get_settings
+
+        out = get_settings().database_path.parent / "evals" / f"benchmark_{args.provider}.json"
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(json.dumps({**result, "ran_at": time.time()}, indent=2, ensure_ascii=False))
     print(json.dumps(result, indent=2, ensure_ascii=False))
 
 

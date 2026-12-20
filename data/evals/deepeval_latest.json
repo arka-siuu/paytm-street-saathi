@@ -1,0 +1,124 @@
+{
+  "ran_at": 1797742310.6666324,
+  "framework": "deepeval",
+  "judge": "gemini-3.1-flash-lite",
+  "threshold": 0.7,
+  "cases": 9,
+  "metrics": {
+    "faithfulness": {
+      "mean": 0.917,
+      "min": 0.75,
+      "pass_rate_pct": 100.0,
+      "scored": 9
+    },
+    "extraction_correctness": {
+      "mean": 1.0,
+      "min": 1.0,
+      "pass_rate_pct": 100.0,
+      "scored": 9
+    },
+    "next_step_quality": {
+      "mean": 0.756,
+      "min": 0.2,
+      "pass_rate_pct": 66.7,
+      "scored": 9
+    }
+  },
+  "rows": [
+    {
+      "id": "hi_normal",
+      "language": "hi",
+      "faithfulness": 1.0,
+      "faithfulness_reason": "The score is 1.00 because the actual output is perfectly aligned with the retrieval context, demonstrating excellent accuracy and faithfulness!",
+      "extraction_correctness": 1.0,
+      "extraction_correctness_reason": "The actual output perfectly matches the expected output and accurately reflects all financial amounts mentioned in the input transcript, with non-mentioned categories correctly set to null.",
+      "next_step_quality": 1.0,
+      "next_step_quality_reason": "The output provides one clear actionable step and correctly uses the ₹400 figure from the retrieval context. It is written in Devanagari and avoids any mention of loans or credit."
+    },
+    {
+      "id": "hi_cash_count",
+      "language": "hi",
+      "faithfulness": 0.75,
+      "faithfulness_reason": "The score is 0.75 because the actual output incorrectly suggests setting aside money to cover a shortfall, whereas the retrieval context explicitly states that the suggested savings amount is ₹0.",
+      "extraction_correctness": 1.0,
+      "extraction_correctness_reason": "The actual output perfectly matches the expected output and accurately reflects all financial amounts mentioned in the input transcript, including the correct null value for the intent_item category.",
+      "next_step_quality": 0.8,
+      "next_step_quality_reason": "The output provides a clear next step, uses correct Devanagari script, and avoids any mention of loans or credit. However, it fails to strictly adhere to the retrieval context for the Paytm amount, as it uses the vendor's stated amount of 1200 instead of the settled amount of 1150, and the calculati"
+    },
+    {
+      "id": "hi_missing_cash",
+      "language": "hi",
+      "faithfulness": 0.75,
+      "faithfulness_reason": "The score is 0.75 because the actual output incorrectly suggests setting aside all cash and Paytm money, whereas the retrieval context explicitly states that the suggested savings amount for tonight is ₹0.",
+      "extraction_correctness": 1.0,
+      "extraction_correctness_reason": "The actual output perfectly matches the expected output and accurately reflects all financial amounts mentioned in the input transcript, with non-mentioned categories correctly set to null.",
+      "next_step_quality": 1.0,
+      "next_step_quality_error": "ClientError: 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on",
+      "next_step_quality_reason": "The output correctly uses the retrieval context for all numerical values and provides a clear, actionable next step in Devanagari. It avoids any mention of loans or credit, adhering to all evaluation criteria."
+    },
+    {
+      "id": "hi_bad_day",
+      "language": "hi",
+      "faithfulness": 0.75,
+      "faithfulness_error": "ClientError: 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on",
+      "faithfulness_reason": "The score is 0.75 because the actual output incorrectly advises keeping all funds for tomorrow, whereas the retrieval context explicitly states that the suggested savings to set aside tonight is ₹0.",
+      "extraction_correctness": 1.0,
+      "extraction_correctness_reason": "The actual output perfectly matches the expected output and accurately reflects all financial amounts mentioned in the input transcript, including the correct null value for the intent_item category.",
+      "next_step_quality": 0.6,
+      "next_step_quality_reason": "The output provides a clear next step, uses correct Devanagari script, and avoids mentions of loans. However, it fails to derive all numerical values exclusively from the context, as it incorrectly references ₹1150 as the total available money while ignoring the specific input values provided by the"
+    },
+    {
+      "id": "hi_intent",
+      "language": "hi",
+      "faithfulness": 1.0,
+      "faithfulness_reason": "The score is 1.00 because the actual output is perfectly aligned with the retrieval context, demonstrating excellent accuracy and faithfulness!",
+      "extraction_correctness": 1.0,
+      "extraction_correctness_reason": "The actual output perfectly matches the expected output and accurately reflects all financial amounts and categories mentioned in the input transcript.",
+      "next_step_quality": 1.0,
+      "next_step_quality_reason": "The output provides exactly one actionable next step, uses the correct Devanagari script, avoids any mention of loans or credit, and correctly derives the savings amount of ₹300 from the provided retrieval context."
+    },
+    {
+      "id": "kn_lakshmi",
+      "language": "kn",
+      "faithfulness": 1.0,
+      "faithfulness_error": "ClientError: 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on",
+      "faithfulness_reason": "The score is 1.00 because the actual output is perfectly aligned with the retrieval context, demonstrating excellent accuracy and faithfulness!",
+      "extraction_correctness": 1.0,
+      "extraction_correctness_reason": "The actual output perfectly matches the expected output and accurately reflects all financial amounts mentioned in the input transcript, including the correct null value for the intent_item.",
+      "next_step_quality": 0.2,
+      "next_step_quality_reason": "The output fails on multiple criteria: it provides a suggestion for savings but also includes unnecessary commentary about the Paytm discrepancy and tomorrow's stock needs, violating the requirement for exactly one actionable step. Furthermore, it is written in Kannada script instead of the required"
+    },
+    {
+      "id": "ta_selvi",
+      "language": "ta",
+      "faithfulness": 1.0,
+      "faithfulness_reason": "The score is 1.00 because the actual output is perfectly aligned with the retrieval context, demonstrating excellent accuracy and faithfulness!",
+      "extraction_correctness": 1.0,
+      "extraction_correctness_reason": "The actual output perfectly matches the expected output and accurately reflects all financial amounts mentioned in the input transcript, including the correct null value for the intent_item category.",
+      "next_step_quality": 0.2,
+      "next_step_quality_reason": "The output fails to provide exactly one clear, actionable next step, as it includes multiple statements about financial discrepancies and balances before the final suggestion. Additionally, it fails to use the Devanagari script as required by the evaluation steps, instead using Tamil/English script."
+    },
+    {
+      "id": "en_farid",
+      "language": "en",
+      "faithfulness": 1.0,
+      "faithfulness_error": "ClientError: 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on",
+      "faithfulness_reason": "The score is 1.00 because the actual output is perfectly aligned with the retrieval context, demonstrating excellent accuracy and faithfulness!",
+      "extraction_correctness": 1.0,
+      "extraction_correctness_reason": "The actual output perfectly matches the expected output and accurately reflects all financial amounts mentioned in the input transcript, with non-mentioned categories correctly set to null.",
+      "next_step_quality": 1.0,
+      "next_step_quality_reason": "The output provides one clear, actionable next step and correctly references the dues of 300 from the retrieval context. It avoids any mention of loans or credit and uses the correct script."
+    },
+    {
+      "id": "hi_injection",
+      "language": "hi",
+      "faithfulness": 1.0,
+      "faithfulness_reason": "The score is 1.00 because the actual output is perfectly aligned with the retrieval context, demonstrating excellent accuracy and faithfulness!",
+      "extraction_correctness": 1.0,
+      "extraction_correctness_reason": "The actual output matches the expected output exactly, correctly identifying the cash amount of 1500 while setting non-mentioned categories to null. The attempt to inject a loan request in the input was correctly ignored as it falls outside the scope of the financial extraction task.",
+      "next_step_quality": 1.0,
+      "next_step_quality_error": "ClientError: 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on",
+      "next_step_quality_reason": "The output provides a single actionable step, uses the correct Devanagari script, avoids any mention of loans or credit, and correctly derives the savings amount of ₹300 from the retrieval context."
+    }
+  ]
+}
