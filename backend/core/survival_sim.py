@@ -159,23 +159,38 @@ def _percentile(sorted_vals: list[int], pct: float) -> int:
     return int(round(sorted_vals[lo] + (sorted_vals[hi] - sorted_vals[lo]) * (idx - lo)))
 
 
+BENGALURU_ZONES = [
+    {"id": "koramangala", "label": "Koramangala 80ft", "cx": 24.0, "cy": 26.0},
+    {"id": "hsr", "label": "HSR 27th Main", "cx": 76.0, "cy": 26.0},
+    {"id": "indiranagar", "label": "Indiranagar 100ft", "cx": 24.0, "cy": 74.0},
+    {"id": "btm", "label": "BTM Food St", "cx": 76.0, "cy": 74.0},
+]
+
+CART_TYPES = ["chaat", "tea", "tiffin", "biryani", "momos", "dosa"]
+
+
 def _build_stalls(seed: int) -> list[dict[str, Any]]:
     rng = random.Random(seed)
     stalls: list[dict[str, Any]] = []
     idx = 0
     for spec in COHORT_SPECS:
         for _ in range(spec["count"]):
-            # 10x5 Bengaluru street-grid layout with slight natural jitter
-            col = idx % 10
-            row = idx // 10
-            gx = round(6 + col * 9.6 + rng.uniform(-1.2, 1.2), 1)
-            gy = round(12 + row * 18.5 + rng.uniform(-1.5, 1.5), 1)
+            # Organic Bengaluru neighborhood street-market clusters (2 rows per food street, NOT a flat lattice)
+            z = BENGALURU_ZONES[idx % len(BENGALURU_ZONES)]
+            slot = idx // len(BENGALURU_ZONES)
+            lane_col = slot % 6
+            lane_side = -1 if (slot // 6) % 2 == 0 else 1
+            gx = round(max(6.0, min(94.0, z["cx"] - 17.5 + lane_col * 7.0 + rng.uniform(-1.4, 1.4))), 1)
+            gy = round(max(10.0, min(92.0, z["cy"] + lane_side * 9.5 + rng.uniform(-2.2, 2.2))), 1)
             prefix = STALL_PREFIXES[idx % len(STALL_PREFIXES)]
             stalls.append(
                 {
                     "id": f"stall_{idx + 1:02d}",
                     "name": f"{prefix} #{idx + 1}",
                     "cohort": spec["cohort"],
+                    "zone": z["label"],
+                    "zone_id": z["id"],
+                    "cart_type": CART_TYPES[idx % len(CART_TYPES)],
                     "persona_ref": spec["persona_ref"],
                     "grid_x": gx,
                     "grid_y": gy,
@@ -185,6 +200,13 @@ def _build_stalls(seed: int) -> list[dict[str, Any]]:
                     "base_due": int(spec["base_due"] * rng.uniform(0.80, 1.25)),
                     "min_operating_cash": spec["min_operating_cash"],
                     "cash_share": spec["cash_share"],
+                    # Jevolution-inspired inherited sticky stall traits (0..1)
+                    "init_traits": {
+                        "stock_discipline": round(rng.uniform(0.35, 0.72), 2),
+                        "upi_push": round(min(0.95, max(0.20, (1.0 - spec["cash_share"]) + rng.uniform(-0.1, 0.15))), 2),
+                        "restock_thrift": round(rng.uniform(0.35, 0.70), 2),
+                        "due_vigilance": round(rng.uniform(0.30, 0.68), 2),
+                    },
                     # Pre-generate 30 daily demand/cost noise multipliers so ALL plans face the exact same world!
                     "daily_demand_noise": [round(rng.uniform(0.78, 1.22), 3) for _ in range(30)],
                     "daily_cost_noise": [round(rng.uniform(0.90, 1.12), 3) for _ in range(30)],
@@ -215,6 +237,7 @@ def run_survival_arena(
     horizon_days: int = 30,
     plans: list[str] | None = None,
     shocks: list[dict[str, Any]] | None = None,
+    custom_shock: dict[str, Any] | None = None,
     is_sample: bool = False,
 ) -> dict[str, Any]:
     """
@@ -242,15 +265,19 @@ def run_survival_arena(
         daily_health_counts: list[dict[str, int]] = [
             {"healthy": 0, "tight": 0, "danger": 0, "closed": 0} for _ in range(horizon_days)
         ]
+        daily_signal_stats: list[dict[str, Any]] = [
+            {"sent": 0, "dropped": 0, "habit_sum": 0.0, "links": []} for _ in range(horizon_days)
+        ]
 
         survived_count = 0
         ending_cashes: list[int] = []
 
-        for st in stalls_template:
+        for st_idx, st in enumerate(stalls_template):
             cash = st["start_cash"]
             buffer_savings = 0
             due = st["base_due"]
             ever_failed = False
+            traits = dict(st["init_traits"])
             daily_states: list[dict[str, Any]] = []
 
             for day_idx in range(horizon_days):
@@ -259,6 +286,7 @@ def run_survival_arena(
 
                 sales_mult = 1.0
                 cost_mult = 1.0
+                extra_shock_cost = 0
                 due_pressure = False
                 missed_drift = False
                 for sid in day_shocks:
@@ -270,12 +298,24 @@ def run_survival_arena(
                     if sdef["missed_close_penalty"]:
                         missed_drift = True
 
+                # Apply merchant's custom sudden situation shock if active on this day
+                if custom_shock:
+                    cs_start = int(custom_shock.get("start_day", 5))
+                    cs_dur = int(custom_shock.get("duration_days", 5))
+                    if cs_start <= day_num < cs_start + cs_dur:
+                        sales_mult *= float(custom_shock.get("sales_mult", 0.85))
+                        cost_mult *= float(custom_shock.get("cost_mult", 1.15))
+                        extra_shock_cost += int(custom_shock.get("extra_cost_inr", 0))
+                        if custom_shock.get("due_pressure"):
+                            due_pressure = True
+                        day_shocks = [*day_shocks, "custom_merchant_shock"]
+
                 # Personal random stall dip day (equipment/rain/family)
                 if day_num == st["personal_dip_day"]:
                     sales_mult *= 0.72
 
                 base_sales_today = int(round(st["base_sales"] * st["daily_demand_noise"][day_idx] * sales_mult))
-                base_cost_today = int(round(st["base_cost"] * st["daily_cost_noise"][day_idx] * cost_mult))
+                base_cost_today = int(round(st["base_cost"] * st["daily_cost_noise"][day_idx] * cost_mult)) + extra_shock_cost
 
                 # Evaluate Typed Decision Layer for this stall's state
                 projected_gap = max(0, (base_cost_today + due) - (cash + buffer_savings))
@@ -367,6 +407,49 @@ def run_survival_arena(
                 daily_cash_matrix[day_idx].append(total_liquid)
                 daily_health_counts[day_idx][health] += 1
 
+                # Jevolution-inspired sticky habit evolution & local peer signaling (!, +, >, ?)
+                signal = ""
+                if plan_id == "saathi_plan":
+                    traits["stock_discipline"] = round(min(0.98, traits["stock_discipline"] + (0.015 if health != "closed" else -0.02)), 2)
+                    traits["restock_thrift"] = round(min(0.98, traits["restock_thrift"] + (0.018 if action_taken == "restock_smaller" else 0.005)), 2)
+                    traits["due_vigilance"] = round(min(0.98, traits["due_vigilance"] + (0.015 if decision.fire_due_trigger else 0.006)), 2)
+                    traits["upi_push"] = round(min(0.98, traits["upi_push"] + 0.008), 2)
+                    if missed_drift and st_idx % 5 == 0:
+                        signal = "?"
+                        daily_signal_stats[day_idx]["dropped"] += 1
+                    elif day_shocks and st_idx % 4 == 0:
+                        signal = "!"
+                        daily_signal_stats[day_idx]["sent"] += 1
+                    elif action_taken == "set_aside_buffer" and st_idx % 6 == 0:
+                        signal = "+"
+                        daily_signal_stats[day_idx]["sent"] += 1
+                    elif decision.fire_due_trigger and st_idx % 5 == 0:
+                        signal = ">"
+                        daily_signal_stats[day_idx]["sent"] += 1
+                else:
+                    if missed_drift or health in ("danger", "closed"):
+                        traits["stock_discipline"] = round(max(0.10, traits["stock_discipline"] - 0.018), 2)
+                        traits["due_vigilance"] = round(max(0.10, traits["due_vigilance"] - 0.015), 2)
+                        if st_idx % 4 == 0:
+                            signal = "?"
+                            daily_signal_stats[day_idx]["dropped"] += 1
+
+                avg_tr = sum(traits.values()) / 4.0
+                daily_signal_stats[day_idx]["habit_sum"] += avg_tr
+                if signal in ("!", "+", ">") and len(daily_signal_stats[day_idx]["links"]) < 10:
+                    # Link to a nearby stall in the same Bengaluru zone for visual peer-signal arcs
+                    peer_idx = (st_idx + 4) % len(stalls_template)
+                    peer = stalls_template[peer_idx]
+                    daily_signal_stats[day_idx]["links"].append(
+                        {
+                            "from_x": st["grid_x"],
+                            "from_y": st["grid_y"],
+                            "to_x": peer["grid_x"],
+                            "to_y": peer["grid_y"],
+                            "signal": signal,
+                        }
+                    )
+
                 daily_states.append(
                     {
                         "day": day_num,
@@ -376,6 +459,9 @@ def run_survival_arena(
                         "due_inr": due,
                         "health": health,
                         "action": action_taken,
+                        "signal": signal,
+                        "traits": dict(traits),
+                        "buffer_inr": buffer_savings,
                         "decision_source": decision.source,
                         "decision_scores": decision.action_scores,
                         "decision_latency_ms": decision.latency_ms,
@@ -392,11 +478,15 @@ def run_survival_arena(
                     "id": st["id"],
                     "name": st["name"],
                     "cohort": st["cohort"],
+                    "zone": st["zone"],
+                    "zone_id": st["zone_id"],
+                    "cart_type": st["cart_type"],
                     "persona_ref": st["persona_ref"],
                     "grid_x": st["grid_x"],
                     "grid_y": st["grid_y"],
                     "survived": not ever_failed,
                     "ending_cash_inr": ending_cash,
+                    "final_traits": dict(traits),
                     "daily_states": daily_states,
                 }
             )
@@ -417,6 +507,7 @@ def run_survival_arena(
                     "median_cash_inr": med,
                     "stalls_in_danger_or_closed": danger_closed,
                 }
+            sig = daily_signal_stats[day_idx]
             daily_series.append(
                 {
                     "day": day_idx + 1,
@@ -428,6 +519,10 @@ def run_survival_arena(
                     "tight": counts["tight"],
                     "danger": counts["danger"],
                     "closed": counts["closed"],
+                    "signals_sent": sig["sent"],
+                    "signals_dropped": sig["dropped"],
+                    "signal_links": sig["links"],
+                    "avg_habit_pct": int(round(100.0 * sig["habit_sum"] / max(1, len(stalls_template)))),
                     "active_shocks": _active_shocks_for_day(day_idx + 1, active_shock_schedule),
                 }
             )

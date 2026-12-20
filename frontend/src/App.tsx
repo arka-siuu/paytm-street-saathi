@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { Compass, Cpu, Flame, IndianRupee, ShieldCheck, Smartphone, Users } from "lucide-react";
+import { Compass, Cpu, Flame, IndianRupee, Network, ShieldCheck, Smartphone, Users } from "lucide-react";
 import { api } from "./api";
+import { CommunityGraphView } from "./components/CommunityGraphView";
 import { ConsentPartnerView } from "./components/ConsentPartnerView";
 import { GuidedTour, TOUR_STEPS } from "./components/GuidedTour";
 import { OperatorConsole } from "./components/OperatorConsole";
@@ -11,11 +12,12 @@ import { VendorView } from "./components/VendorView";
 
 const TABS = [
   { id: "vendor", label: "Vendor Screen", icon: Smartphone },
-  { id: "arena", label: "Survival Arena (50 Stalls)", icon: Flame },
+  { id: "arena", label: "Survival Arena (50 Carts)", icon: Flame },
+  { id: "community", label: "Community Graph & Field", icon: Network },
   { id: "ops", label: "Operator Console (AI Brain)", icon: Cpu },
-  { id: "consent", label: "Consent & Partner Inbox", icon: ShieldCheck },
-  { id: "payments", label: "Supplier Payments", icon: IndianRupee },
-  { id: "roles", label: "Roles & Scenario Lab", icon: Users },
+  { id: "consent", label: "Consent & Partner", icon: ShieldCheck },
+  { id: "payments", label: "Payments", icon: IndianRupee },
+  { id: "roles", label: "Roles", icon: Users },
 ];
 
 export default function App() {
@@ -26,6 +28,7 @@ export default function App() {
   const [health, setHealth] = useState<any>(null);
   const [clips, setClips] = useState<any[]>([]);
   const [tourStep, setTourStep] = useState<number | null>(null);
+  const [arenaCustomShock, setArenaCustomShock] = useState<any | null>(null);
 
   const refresh = useCallback(async () => {
     try {
@@ -52,6 +55,11 @@ export default function App() {
     setTourStep(nextIdx);
     const step = TOUR_STEPS[nextIdx];
     if (step) setActiveTab(step.tab);
+  };
+
+  const handleSimulateSituation = (customShock: any) => {
+    setArenaCustomShock(customShock);
+    setActiveTab("arena");
   };
 
   const renderTabs = () =>
@@ -93,13 +101,13 @@ export default function App() {
             </div>
           </div>
 
-          {/* Persona Switcher + Guided Tour */}
+          {/* Persona Switcher + 2-Min Judge Tour */}
           <div className="flex flex-wrap items-center gap-2">
             <button
               onClick={() => handleTourStep(0)}
               className="flex items-center gap-1 rounded-lg bg-paytm-light px-2.5 py-1.5 text-xs font-extrabold text-paytm-navy ring-1 ring-paytm-cyan/40 hover:bg-sky-100"
             >
-              <Compass className="h-3.5 w-3.5" /> Guided Tour
+              <Compass className="h-3.5 w-3.5" /> 2-Min Judge Tour
             </button>
             <select
               value={vendorId}
@@ -135,29 +143,31 @@ export default function App() {
             clips={clips}
             onRefresh={refresh}
             onJumpToTab={setActiveTab}
+            onSimulateSituation={handleSimulateSituation}
           />
         )}
-        {activeTab === "arena" && <SurvivalArena />}
+        {activeTab === "arena" && <SurvivalArena initialCustomShock={arenaCustomShock} />}
+        {activeTab === "community" && <CommunityGraphView vendorId={vendorId} onJumpToTab={setActiveTab} />}
         {activeTab === "ops" && (
           <OperatorConsole vendorId={vendorId} health={health} summary={summary} onRefresh={refresh} onSelectVendor={setVendorId} />
         )}
         {["consent", "payments", "roles"].includes(activeTab) && (
           <div className="lg:h-full lg:overflow-y-auto lg:pr-1">
-        {activeTab === "consent" && (
-          <ConsentPartnerView
-            vendorId={vendorId}
-            vendorLanguage={summary?.vendor?.language || "hi"}
-            onRefresh={refresh}
-          />
-        )}
-        {activeTab === "payments" && (
-          <PaymentsView
-            vendorId={vendorId}
-            counterparties={summary?.counterparties || []}
-            onRefresh={refresh}
-          />
-        )}
-        {activeTab === "roles" && <RolesAndLabView vendorId={vendorId} />}
+            {activeTab === "consent" && (
+              <ConsentPartnerView
+                vendorId={vendorId}
+                vendorLanguage={summary?.vendor?.language || "hi"}
+                onRefresh={refresh}
+              />
+            )}
+            {activeTab === "payments" && (
+              <PaymentsView
+                vendorId={vendorId}
+                counterparties={summary?.counterparties || []}
+                onRefresh={refresh}
+              />
+            )}
+            {activeTab === "roles" && <RolesAndLabView vendorId={vendorId} />}
           </div>
         )}
       </main>

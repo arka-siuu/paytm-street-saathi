@@ -136,10 +136,17 @@ export const api = {
 
   // P2 Scenario Lab & Live Merchant Survival Arena
   scenarioLab: () => request<any>("/api/scenario-lab"),
-  arenaRun: (body: { seed: number; horizon_days: number; plans: string[]; shocks: any[] }) =>
+  arenaRun: (body: { seed: number; horizon_days: number; plans: string[]; shocks: any[]; custom_shock?: any }) =>
     request<any>("/api/arena/run", {
       method: "POST",
       body: JSON.stringify(body),
     }),
   arenaSample: () => request<any>("/api/arena/sample"),
+  reportSituation: (vendorId: string, situation_text: string, preset_id?: string) =>
+    request<any>(`/api/vendors/${vendorId}/situation`, {
+      method: "POST",
+      body: JSON.stringify({ situation_text, preset_id }),
+    }),
+  communityGraph: (vendorId?: string) =>
+    request<any>(vendorId ? `/api/community/graph?vendor_id=${encodeURIComponent(vendorId)}` : "/api/community/graph"),
 };

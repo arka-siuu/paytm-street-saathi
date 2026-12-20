@@ -30,13 +30,14 @@ interface Props {
   clips: any[];
   onRefresh: () => void;
   onJumpToTab: (tab: string) => void;
+  onSimulateSituation?: (arenaShock: any) => void;
 }
 
 type Tab = "today" | "history" | "dues" | "settings";
 
 /** The vendor's phone (design doc 5.1): one big record button, four tiles, one next step, language at the top.
  *  Everything the vendor reads is in their own script. Demo-only controls live in the presenter panel beside it. */
-export const VendorView: React.FC<Props> = ({ vendorId, summary, clips, onRefresh, onJumpToTab }) => {
+export const VendorView: React.FC<Props> = ({ vendorId, summary, clips, onRefresh, onJumpToTab, onSimulateSituation }) => {
   const vendor = summary?.vendor;
   const aiEnabled: boolean = summary?.ai_enabled ?? true;
   const hasConsent: boolean = summary?.has_ledger_consent ?? false;
@@ -781,21 +782,106 @@ export const VendorView: React.FC<Props> = ({ vendorId, summary, clips, onRefres
           onRefresh();
           setShowBell(true);
         }}
+        onSimulateSituation={onSimulateSituation}
         openIntents={summary?.open_intents || []}
       />
     </div>
   );
 };
 
-function PresenterPanel({ vendorId, summary, clips, lastRun, error, busy, onClip, onSoundbox, onJump, openIntents }: any) {
+const QUICK_SITUATIONS = [
+  { id: "sudden_rain", label: "🌧 Heavy rain" },
+  { id: "oil_price_jump", label: "🏷 Oil +₹40/L" },
+  { id: "cylinder_empty", label: "🔥 Cylinder empty" },
+  { id: "festival_crowd", label: "🎉 Crowd surge" },
+];
+
+function PresenterPanel({ vendorId, summary, clips, lastRun, error, busy, onClip, onSoundbox, onJump, onSimulateSituation, openIntents }: any) {
   const decision = summary?.decision;
   const vendorClips = clips.filter((c: any) => c.vendor_id === vendorId || c.id.startsWith("clip_ramesh"));
+  const [sitText, setSitText] = useState("");
+  const [sitBusy, setSitBusy] = useState(false);
+  const [sitResult, setSitResult] = useState<any>(null);
+
+  const submitSituation = async (text: string, presetId?: string) => {
+    if (!text.trim()) return;
+    setSitBusy(true);
+    try {
+      const res = await api.reportSituation(vendorId, text.trim(), presetId);
+      setSitResult(res);
+      setSitText("");
+    } finally {
+      setSitBusy(false);
+    }
+  };
+
   return (
     <aside className="w-full space-y-3 rounded-2xl bg-white p-4 text-sm shadow-sm ring-1 ring-slate-200 lg:sticky lg:top-28 lg:max-w-sm">
       <p className="text-xs font-extrabold uppercase tracking-wide text-slate-500">Presenter tools · not shown to vendors</p>
       <button onClick={onSoundbox} className="flex w-full items-center justify-center gap-2 rounded-xl bg-paytm-cyan py-2 font-bold text-paytm-navy">
         <Volume2 className="h-4 w-4" /> Play Soundbox announcement
       </button>
+
+      {/* Merchant Sudden Situation Input (Live Shock Testing) */}
+      <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-2.5">
+        <p className="text-[11px] font-extrabold uppercase text-amber-900">Sudden Situation Input (Merchant)</p>
+        <div className="mt-1.5 flex flex-wrap gap-1">
+          {QUICK_SITUATIONS.map((q) => (
+            <button
+              key={q.id}
+              disabled={sitBusy}
+              onClick={() => submitSituation(q.label, q.id)}
+              className="rounded-full bg-white px-2 py-0.5 text-[11px] font-bold text-amber-950 ring-1 ring-amber-300 hover:bg-amber-100"
+            >
+              {q.label}
+            </button>
+          ))}
+        </div>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            submitSituation(sitText);
+          }}
+          className="mt-1.5 flex gap-1"
+        >
+          <input
+            type="text"
+            value={sitText}
+            onChange={(e) => setSitText(e.target.value)}
+            placeholder="Or type: oil jumped 300..."
+            className="flex-1 rounded-lg border border-amber-300 bg-white px-2 py-1 text-xs"
+          />
+          <button type="submit" disabled={sitBusy} className="rounded-lg bg-amber-600 px-2.5 py-1 text-xs font-bold text-white">
+            {sitBusy ? "..." : "Go"}
+          </button>
+        </form>
+        {sitResult && (
+          <div className="mt-2 rounded-lg bg-white p-2 text-[11px] text-slate-800 ring-1 ring-amber-200">
+            <p className="font-bold text-paytm-navy">{sitResult.advice_hint}</p>
+            <p className="mt-0.5 text-slate-600">
+              Restock: {formatINR(sitResult.impact.base_restock_inr)} → <b>{formatINR(sitResult.impact.adjusted_restock_inr)}</b> · New gap:{" "}
+              <b className="text-rose-700">{formatINR(sitResult.impact.new_cash_gap_inr)}</b>
+            </p>
+            <button
+              onClick={() =>
+                onSimulateSituation?.({
+                  label: sitResult.situation_text,
+                  start_day: 4,
+                  duration_days: 5,
+                  sales_mult: sitResult.impact.projected_sales_impact_pct < 0 ? 0.68 : 1.0,
+                  cost_mult: 1.25,
+                  extra_cost_inr: sitResult.impact.recommended_trim_inr,
+                  due_pressure: sitResult.matched_preset === "cylinder_empty" || sitResult.matched_preset === "supplier_cash_demand",
+                })
+              }
+              className="mt-1.5 w-full rounded-lg bg-paytm-navy py-1.5 text-xs font-bold text-white hover:brightness-110"
+            >
+              Simulate This Situation in 50-Stall Arena →
+            </button>
+          </div>
+        )}
+      </div>
+
       {openIntents.length > 0 && (
         <button onClick={onJump} className="flex w-full items-center justify-center gap-2 rounded-xl border border-paytm-navy py-2 font-bold text-paytm-navy">
           <Bell className="h-4 w-4" /> Jump 3 days ahead ({openIntents.map((i: any) => i.item_said).join(", ")})
@@ -812,6 +898,18 @@ function PresenterPanel({ vendorId, summary, clips, lastRun, error, busy, onClip
           ))}
         </div>
       </div>
+
+      {/* Real Ground-Level Field Connection Strip */}
+      <div className="overflow-hidden rounded-xl border border-slate-200 bg-slate-50">
+        <div className="flex items-center gap-2 p-2">
+          <img src="/field/visit-5.jpg" alt="Bengaluru chaat cart with Paytm QR" className="h-14 w-14 shrink-0 rounded-lg object-cover" />
+          <div className="text-[11px] leading-snug">
+            <p className="font-extrabold text-paytm-navy">Bengaluru Field Grounding</p>
+            <p className="text-slate-600">Tested live at 12 real carts with Paytm QR already on the stall (10 tried voice close).</p>
+          </div>
+        </div>
+      </div>
+
       {lastRun && (
         <div className="rounded-lg bg-slate-50 p-2 text-xs text-slate-700">
           <p className="font-bold">Last close</p>

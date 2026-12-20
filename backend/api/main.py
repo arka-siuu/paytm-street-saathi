@@ -24,6 +24,7 @@ from backend.core.rbac import PermissionDeniedError, require_permission, scope_v
 from backend.core.survival_sim import get_prerecorded_sample_arena, run_survival_arena
 from backend.db.database import get_conn, init_db
 from backend.db.seed import seed_database
+from backend.services import community_graph as community_svc
 from backend.services import learning
 from backend.services import intents as intents_svc
 from backend.services.audit import get_run_trace, list_vendor_runs, utc_now_iso
@@ -149,6 +150,16 @@ class ArenaShockInput(BaseModel):
     duration_days: int = Field(default=5, ge=1, le=15)
 
 
+class CustomShockInput(BaseModel):
+    label: str = "Merchant sudden situation"
+    start_day: int = Field(default=5, ge=1, le=30)
+    duration_days: int = Field(default=5, ge=1, le=15)
+    sales_mult: float = Field(default=0.80, ge=0.2, le=2.0)
+    cost_mult: float = Field(default=1.15, ge=0.5, le=2.0)
+    extra_cost_inr: int = Field(default=0, ge=0, le=5000)
+    due_pressure: bool = False
+
+
 class ArenaRunRequest(BaseModel):
     seed: int = Field(default=42, ge=1, le=999999)
     horizon_days: int = Field(default=30, ge=7, le=60)
@@ -159,6 +170,12 @@ class ArenaRunRequest(BaseModel):
             ArenaShockInput(id="ingredient_spike", start_day=15, duration_days=5),
         ]
     )
+    custom_shock: CustomShockInput | None = None
+
+
+class SuddenSituationRequest(BaseModel):
+    situation_text: str = Field(..., min_length=1, max_length=240)
+    preset_id: str | None = None
 
 
 # ---- Pre-recorded Demo Clips (run through the EXACT SAME live pipeline!) ----
@@ -1056,6 +1073,7 @@ def post_arena_run(req: ArenaRunRequest) -> dict[str, Any]:
         horizon_days=req.horizon_days,
         plans=req.plans,
         shocks=[s.model_dump() for s in req.shocks],
+        custom_shock=req.custom_shock.model_dump() if req.custom_shock else None,
         is_sample=False,
     )
 
@@ -1064,6 +1082,25 @@ def post_arena_run(req: ArenaRunRequest) -> dict[str, Any]:
 def get_arena_sample() -> dict[str, Any]:
     """Instant pre-recorded sample run for zero-compute stage fallback."""
     return get_prerecorded_sample_arena()
+
+
+@app.post("/api/vendors/{vendor_id}/situation")
+def post_vendor_sudden_situation(vendor_id: str, req: SuddenSituationRequest) -> dict[str, Any]:
+    """Merchant reports a sudden real-world situation -> deterministic impact + Arena shock payload."""
+    with get_conn() as conn:
+        try:
+            return community_svc.evaluate_sudden_situation(
+                conn, vendor_id, req.situation_text, preset_id=req.preset_id
+            )
+        except ValueError as e:
+            raise HTTPException(status_code=404, detail=str(e))
+
+
+@app.get("/api/community/graph")
+def get_community_graph(vendor_id: str | None = None) -> dict[str, Any]:
+    """Privacy-safe pooled Community Merchant Knowledge Graph + ground-level Bengaluru field stories."""
+    with get_conn() as conn:
+        return community_svc.get_community_knowledge_graph(conn, vendor_id=vendor_id)
 
 
 # Serve built React frontend if present
