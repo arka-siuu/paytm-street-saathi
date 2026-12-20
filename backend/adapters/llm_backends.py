@@ -463,8 +463,9 @@ def fallback_chain(backend: str) -> list[tuple[str, str | None]]:
     1. the chosen backend, twice (a Gemini 503 is usually momentary);
     2. Gemini's lighter models from GEMINI_FALLBACK_MODELS: same key and project, but each model
        has its own quota, so a daily limit on 2.5 Flash does not stop the close;
-    3. any other configured provider (OpenRouter).
-    One project and one key: we do not rotate keys to get around free-tier limits.
+    3. Amazon Bedrock (Nova Lite) when BEDROCK_MODEL_ID is set: fast, paid from AWS credits;
+    4. any other configured provider (OpenRouter's free model, slow).
+    One project and one key per provider: we do not rotate keys to get around free-tier limits.
     """
     import os
 
@@ -473,11 +474,12 @@ def fallback_chain(backend: str) -> list[tuple[str, str | None]]:
         for m in [m.strip() for m in os.getenv("GEMINI_FALLBACK_MODELS", "gemini-3.1-flash-lite").split(",") if m.strip()]:
             if m != get_settings().gemini_model:
                 chain.append(("gemini", m))
+    # Bedrock (fast, paid from AWS credits) before the free OpenRouter model, whose answers take 8-32 s.
+    if backend != "bedrock" and bedrock_configured():
+        chain.append(("bedrock", None))
     for b in ("gemini", "openrouter"):
         if b != backend and resolve_live_backend(b) == b:
             chain.append((b, None))
-    if backend != "bedrock" and bedrock_configured():
-        chain.append(("bedrock", None))  # paid from AWS credits, after the free options
     return chain
 
 
