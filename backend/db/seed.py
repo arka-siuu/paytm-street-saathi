@@ -303,6 +303,13 @@ def seed_database(db_path: Path | None = None, reset: bool = False, reference_da
 
         _intents.seed_demo(conn, today)
 
+        # Forecast agent: walk forward through each stall's 14 days so calibration exists from day one.
+        from backend.services import forecast_agent as _fa
+
+        _fa.ensure_tables(conn)
+        for p in PERSONAS:
+            _fa.backfill(conn, p["id"], today.isoformat())
+
         # Seed mock partner offers (always labelled mock and partner-decided, NEVER "approved"/"eligible")
         offers = [
             (

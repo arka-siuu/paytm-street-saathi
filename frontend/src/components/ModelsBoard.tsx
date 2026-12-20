@@ -30,9 +30,49 @@ const Latency: React.FC<{ recent: { ok: boolean; ms: number }[] }> = ({ recent }
 const ROADMAP = [
   { stage: "Rules", now: true, text: "Code computes every number; fixed rules pick the next step" },
   { stage: "Trained model", now: true, text: "0.86M-parameter model orders the cards; rules guard every yes/no" },
-  { stage: "Learning from outcomes", now: false, text: "Did the vendor act? Weekly retrain on confirmed ledger outcomes" },
+  { stage: "Learning from outcomes", now: true, text: "Forecast agent scores every prediction against the next day's real sales" },
   { stage: "Reinforcement learning", now: false, text: "A bandit chooses which next step to show, inside the rule guard" },
 ];
+
+const ForecastCard: React.FC = () => {
+  const [c, setC] = useState<any>(null);
+  useEffect(() => {
+    api.forecastCalibration().then(setC).catch(() => undefined);
+  }, []);
+  if (!c) return null;
+  const rows: [string, any][] = [["Live closes", c.live], ["Walk-forward on history", c.backfill]];
+  const recent = (c.recent || []).slice(-24);
+  const max = Math.max(1, ...recent.map((r: any) => Math.max(r.p90, r.actual)));
+  return (
+    <div className="rounded-2xl border border-slate-200 bg-white p-4">
+      <p className="text-sm font-semibold text-slate-900">Forecast agent · predictions vs what really happened</p>
+      <p className="mt-0.5 text-xs text-slate-500">
+        Monte Carlo on each stall's own days, every close. Target: the 80% range should hold about {c.target_coverage_pct}% of real outcomes.
+      </p>
+      <div className="mt-3 grid gap-3 md:grid-cols-3">
+        {rows.map(([k, v]) => (
+          <div key={k} className="rounded-xl bg-slate-50 p-3">
+            <p className="text-xs text-slate-500">{k}</p>
+            <p className="text-xl font-bold text-slate-900">{v.band_coverage_pct == null ? "—" : `${v.band_coverage_pct}%`}</p>
+            <p className="text-xs text-slate-500">in range · {v.resolved} scored · median error {v.median_abs_err_pct ?? "—"}%</p>
+          </div>
+        ))}
+        <div className="rounded-xl bg-slate-50 p-3">
+          <p className="text-xs text-slate-500">Last {recent.length} outcomes</p>
+          <div className="mt-1 flex h-14 items-end gap-[3px]">
+            {recent.map((r: any, i: number) => (
+              <div key={i} className="relative w-2 flex-1" title={`${r.for_date}: range ${r.p10}–${r.p90}, actual ${r.actual}`}>
+                <div className="absolute w-full rounded-sm bg-paytm-cyan/40" style={{ bottom: `${(r.p10 / max) * 100}%`, height: `${Math.max(2, ((r.p90 - r.p10) / max) * 100)}%` }} />
+                <div className={`absolute h-[3px] w-full rounded ${r.in_band ? "bg-emerald-600" : "bg-red-500"}`} style={{ bottom: `${(r.actual / max) * 100}%` }} />
+              </div>
+            ))}
+          </div>
+          <p className="mt-1 text-[11px] text-slate-500">bar = predicted range · line = actual (red = outside)</p>
+        </div>
+      </div>
+    </div>
+  );
+};
 
 export const ModelsBoard: React.FC = () => {
   const [b, setB] = useState<any>(null);
@@ -98,6 +138,8 @@ export const ModelsBoard: React.FC = () => {
           );
         })}
       </div>
+
+      <ForecastCard />
 
       <div className="rounded-2xl border border-slate-200 bg-white p-4">
         <div className="flex items-center justify-between">

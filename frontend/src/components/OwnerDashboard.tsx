@@ -136,13 +136,14 @@ export const ConsoleHeader: React.FC<{
 };
 
 // ------------------------------------------------------------------ overview
-const Kpi: React.FC<{ label: string; value: string; delta?: number | null; spark?: number[]; color: string; tone?: "bad" }> = ({
+const Kpi: React.FC<{ label: string; value: string; delta?: number | null; spark?: number[]; color: string; tone?: "bad"; note?: string }> = ({
   label,
   value,
   delta,
   spark,
   color,
   tone,
+  note,
 }) => (
   <div className="rounded-2xl border border-slate-200 bg-white px-4 py-3">
     <p className="text-xs text-slate-500">{label}</p>
@@ -157,6 +158,7 @@ const Kpi: React.FC<{ label: string; value: string; delta?: number | null; spark
       )}
       {spark && <Spark values={spark} color={color} />}
     </div>
+    {note && <p className="mt-1 text-xs text-slate-500">{note}</p>}
   </div>
 );
 
@@ -205,6 +207,8 @@ export const Overview: React.FC<{ summary: any; trace: any; onOpenHow: () => voi
   const dues: any[] = close?.extraction?.dues || [];
   const maxItem = Math.max(1, ...purchases.map((p) => p.amount_inr || 0), ...dues.map((d) => d.amount_inr || 0));
   const short = gap?.cash_gap_inr || 0;
+  const fc = (trace?.steps || []).find((st: any) => st.stage === "forecast")?.output;
+  const fcNote = fc?.status === "forecast" ? `${Math.round(fc.prob_short * 100)}% chance short tomorrow · ${fc.n_sims} sims` : undefined;
 
   return (
     <div className="space-y-3 lg:flex lg:h-full lg:flex-col lg:space-y-0 lg:gap-3">
@@ -213,9 +217,9 @@ export const Overview: React.FC<{ summary: any; trace: any; onOpenHow: () => voi
         <Kpi label="Cost" value={formatINR(today?.cost)} delta={today && prev ? today.cost - prev.cost : null} spark={days.map((d) => d.cost)} color="#f59e0b" />
         <Kpi label="Kept" value={formatINR(today?.kept)} delta={today && prev ? today.kept - prev.kept : null} spark={days.map((d) => d.kept)} color="#16a34a" />
         {short > 0 ? (
-          <Kpi label="Short for tomorrow" value={formatINR(short)} color="#dc2626" tone="bad" />
+          <Kpi label="Short for tomorrow" value={formatINR(short)} color="#dc2626" tone="bad" note={fcNote} />
         ) : (
-          <Kpi label="Ready for tomorrow" value={formatINR(gap?.money_available_inr ?? gap?.cash_in_hand_inr)} color="#16a34a" />
+          <Kpi label="Ready for tomorrow" value={formatINR(gap?.money_available_inr ?? gap?.cash_in_hand_inr)} color="#16a34a" note={fcNote} />
         )}
       </div>
 
@@ -329,6 +333,22 @@ function describe(step: any): { title: string; detail?: string; tone: "ai" | "co
       const fired = (o.fired_triggers || []).filter((t: any) => t.decision === "fire").length;
       return { title: fired ? `${fired} reminder${fired > 1 ? "s" : ""} queued` : "No reminders needed", tone: "code" };
     }
+    case "outcome_check":
+      if (!o.forecast_id) return { title: "No forecast to check yet", tone: "code" };
+      return {
+        title: `Yesterday's forecast ${o.in_band ? "held" : "missed"} · made ${formatINR(o.actual_sales)}`,
+        detail: `Predicted ${formatINR(o.predicted_range?.[0])}–${formatINR(o.predicted_range?.[1])} · ${o.abs_err_pct}% off the middle`,
+        tone: o.in_band ? "code" : "warn",
+      };
+    case "forecast":
+      if (o.status !== "forecast") return { title: "Forecast needs a few more days of history", tone: "code" };
+      return {
+        title: `Tomorrow ${formatINR(o.sales_p10)}–${formatINR(o.sales_p90)} · ${Math.round(o.prob_short * 100)}% chance short`,
+        detail: `${o.n_sims.toLocaleString("en-IN")} simulations of this stall's last ${o.history_days} days${
+          o.cost_hike_pct ? ` · stock costs up ${o.cost_hike_pct}%, about ${formatINR(o.hike_week_cost_inr)} less kept a week` : ""
+        }`,
+        tone: o.risk || o.cost_hike_pct ? "warn" : "code",
+      };
     case "decision_policy":
       return { title: "Screen order chosen", detail: (o.card_order || []).join(" · "), tone: "code" };
     default:

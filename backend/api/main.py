@@ -74,6 +74,9 @@ def _startup() -> None:
         from backend.services import intents
 
         intents.ensure_tables(conn)
+        from backend.services import forecast_agent as _fa
+
+        _fa.ensure_tables(conn)
 
 
 # ---- Request Schemas ----
@@ -680,6 +683,22 @@ def prometheus_metrics() -> str:
     from backend.observability import telemetry
 
     return telemetry.prometheus_text()
+
+
+@app.get("/api/ops/forecast-calibration")
+def ops_forecast_calibration(vendor_id: str | None = None) -> dict[str, Any]:
+    """How the forecast agent's predictions compared with what vendors really made."""
+    from backend.services import forecast_agent
+
+    with get_conn() as conn:
+        out = forecast_agent.calibration(conn, vendor_id)
+        if vendor_id:
+            row = conn.execute(
+                "SELECT * FROM agent_forecasts WHERE vendor_id=? AND method='monte_carlo_bootstrap' ORDER BY made_on DESC LIMIT 1",
+                (vendor_id,),
+            ).fetchone()
+            out["latest"] = dict(row) if row else None
+        return out
 
 
 @app.get("/api/ops/model-board")

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import base64
 import json
+import os
 import re
 import subprocess
 import threading
@@ -82,6 +83,7 @@ def provider_stats_snapshot() -> dict[str, Any]:
         "gemini": bool(settings.google_api_key),
         "openrouter": bool(settings.openrouter_api_key),
         "sarvam": bool(settings.sarvam_api_key),
+        "bedrock": bedrock_configured(),
         "ollama": ollama_available(),
         **_local_speech_installed(),
     }
@@ -92,6 +94,7 @@ def provider_stats_snapshot() -> dict[str, Any]:
         "local_stt": "whisper-base (int8, on-device)",
         "local_tts": "piper hi_IN-pratham-medium (on-device)",
         "sarvam": settings.sarvam_stt_model,
+        "bedrock": os.getenv("BEDROCK_MODEL_ID"),
     }
     out: dict[str, Any] = {}
     with _LOCK:
@@ -148,6 +151,8 @@ def resolve_live_backend(requested: str | None) -> str | None:
         return "ollama" if ollama_available() else None
     settings = get_settings()
     available = {"gemini": bool(settings.google_api_key), "openrouter": bool(settings.openrouter_api_key)}
+    if requested == "bedrock" and bedrock_configured():
+        return "bedrock"
     if requested in available and available[requested]:
         return requested
     for name in ("gemini", "openrouter"):
@@ -399,6 +404,59 @@ def _ollama_chat(prompt: str, system_instruction: str | None, temperature: float
 # Public entry points used by language.py
 # --------------------------------------------------------------------------------------
 
+# --------------------------------------------------------------------------------------
+# Amazon Bedrock (paid from AWS credits; optional, on when BEDROCK_MODEL_ID is set)
+# --------------------------------------------------------------------------------------
+
+# USD per 1M tokens (input, output) for the models we expect to use; unknown models cost-estimate as Nova Lite.
+BEDROCK_PRICES = {"nova-micro": (0.035, 0.14), "nova-lite": (0.06, 0.24), "nova-pro": (0.8, 3.2)}
+
+
+def bedrock_configured() -> bool:
+    import os
+
+    if not os.getenv("BEDROCK_MODEL_ID"):
+        return False
+    try:
+        import boto3  # noqa: F401
+    except ImportError:
+        return False
+    return True
+
+
+def _bedrock_converse(prompt: str, system_instruction: str | None, temperature: float, timeout_s: float) -> BackendResult:
+    import os
+
+    import boto3
+    from botocore.config import Config
+
+    model = os.environ["BEDROCK_MODEL_ID"]
+    client = boto3.client(
+        "bedrock-runtime",
+        region_name=os.getenv("BEDROCK_REGION") or os.getenv("AWS_REGION") or "ap-south-1",
+        config=Config(read_timeout=timeout_s, connect_timeout=5, retries={"max_attempts": 1}),
+    )
+
+    def call():
+        kwargs: dict[str, Any] = {
+            "modelId": model,
+            "messages": [{"role": "user", "content": [{"text": prompt + "\nReturn ONLY a JSON object."}]}],
+            "inferenceConfig": {"temperature": temperature, "maxTokens": 1200},
+        }
+        if system_instruction:
+            kwargs["system"] = [{"text": system_instruction}]
+        resp = client.converse(**kwargs)
+        text = "".join(part.get("text", "") for part in resp["output"]["message"]["content"])
+        return _parse_json_text(text), resp.get("usage", {})
+
+    (data, usage), latency_ms = _timed("bedrock", call, model=model, record_success=False)
+    tok_in, tok_out = int(usage.get("inputTokens", 0)), int(usage.get("outputTokens", 0))
+    price = next((v for k, v in BEDROCK_PRICES.items() if k in model), BEDROCK_PRICES["nova-lite"])
+    cost = (tok_in * price[0] + tok_out * price[1]) / 1e6 * USD_TO_INR
+    record_call("bedrock", True, latency_ms, model=model, tokens_in=tok_in, tokens_out=tok_out, cost_inr=round(cost, 6))
+    return BackendResult(data, "bedrock", model, tok_in, tok_out, round(cost, 6), latency_ms)
+
+
 def fallback_chain(backend: str) -> list[tuple[str, str | None]]:
     """Ordered (backend, model) attempts for one request.
 
@@ -418,6 +476,8 @@ def fallback_chain(backend: str) -> list[tuple[str, str | None]]:
     for b in ("gemini", "openrouter"):
         if b != backend and resolve_live_backend(b) == b:
             chain.append((b, None))
+    if backend != "bedrock" and bedrock_configured():
+        chain.append(("bedrock", None))  # paid from AWS credits, after the free options
     return chain
 
 
@@ -427,6 +487,8 @@ def call_llm_json(prompt: str, system_instruction: str, backend: str, timeout_s:
         return _gemini_generate([{"text": prompt}], system_instruction, temperature, timeout_s, model=model)
     if backend == "openrouter":
         return _openrouter_chat(prompt, system_instruction, temperature, timeout_s, get_settings().openrouter_model)
+    if backend == "bedrock":
+        return _bedrock_converse(prompt, system_instruction, temperature, timeout_s)
     if backend == "ollama":
         # Local small models are slower to load cold; give them longer.
         return _ollama_chat(prompt, system_instruction, temperature, max(timeout_s, 60.0))

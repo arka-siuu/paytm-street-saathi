@@ -16,7 +16,7 @@ from backend.adapters.language import extract_close_record, transcribe_audio_byt
 
 @pytest.fixture(autouse=True)
 def clean_env(monkeypatch):
-    for k in ("GOOGLE_API_KEY", "OPENROUTER_API_KEY", "SARVAM_API_KEY", "OPENROUTER_MODEL", "OPENROUTER_STT_MODEL"):
+    for k in ("GOOGLE_API_KEY", "OPENROUTER_API_KEY", "SARVAM_API_KEY", "OPENROUTER_MODEL", "OPENROUTER_STT_MODEL", "BEDROCK_MODEL_ID"):
         monkeypatch.delenv(k, raising=False)
     llm_backends._STATS.clear()
 
@@ -177,3 +177,25 @@ def test_openrouter_audio_converts_webm_to_wav(monkeypatch):
 def test_placeholder_keys_are_treated_as_unset(monkeypatch):
     monkeypatch.setenv("GOOGLE_API_KEY", "your_gemini_api_key_here")
     assert llm_backends.resolve_live_backend("gemini") is None
+
+
+def test_bedrock_joins_the_chain_last_and_answers_when_others_fail(monkeypatch):
+    """Bedrock (paid from AWS credits) is used only after the free options fail."""
+    import boto3
+
+    monkeypatch.setenv("OPENROUTER_API_KEY", "sk-or-SECRET")
+    monkeypatch.setenv("BEDROCK_MODEL_ID", "apac.amazon.nova-lite-v1:0")
+    _mock_http(monkeypatch, lambda req: httpx.Response(503, json={"error": "busy"}))
+
+    class FakeBedrock:
+        def converse(self, **kw):
+            assert kw["modelId"] == "apac.amazon.nova-lite-v1:0"
+            return {"output": {"message": {"content": [{"text": '{"cash_sales_inr": 1800}'}]}},
+                    "usage": {"inputTokens": 400, "outputTokens": 40}}
+
+    monkeypatch.setattr(boto3, "client", lambda *a, **k: FakeBedrock())
+    assert llm_backends.fallback_chain("openrouter")[-1] == ("bedrock", None)
+    from backend.adapters.language import _call_live_llm_json
+
+    data, meta = _call_live_llm_json("p", "s", "openrouter")
+    assert data["cash_sales_inr"] == 1800 and meta.provider == "bedrock" and meta.cost_inr > 0

@@ -348,6 +348,33 @@ def _run_voice_close(
     )
     seq += 1
 
+    # 9c. Agent: score yesterday's forecast against today's real sales (outcome tracking).
+    from backend.services import forecast_agent
+
+    forecast_agent.ensure_tables(conn)
+    today_sales = int(cash_sales or 0) + int(recon["authoritative_digital_inr"] or 0)
+    outcome_seen = forecast_agent.resolve(conn, vendor_id, c_date, today_sales, int(purchases_total or 0))
+    append_step(
+        conn, run_id, seq=seq, stage="outcome_check", tool="forecast_agent.resolve",
+        input_payload={"close_date": c_date, "actual_sales_inr": today_sales, "actual_cost_inr": purchases_total},
+        output_payload=outcome_seen or {"status": "no_forecast_for_today"},
+        validator_result="pass", guard_decision="allow", idempotency_key=idem_key,
+    )
+    seq += 1
+
+    # 9d. Agent: Monte Carlo on this vendor's own days -> tomorrow's sales range, chance of being short,
+    # the week ahead, and the cost of any price hike it detects in recent purchases.
+    forecast = forecast_agent.run(
+        conn, vendor_id, c_date, today_sales, int(purchases_total or 0), int(gap["money_available_inr"]), int(pending_dues or 0)
+    )
+    append_step(
+        conn, run_id, seq=seq, stage="forecast", tool="forecast_agent.monte_carlo",
+        input_payload={"money_available_inr": gap["money_available_inr"], "pending_dues_inr": pending_dues, "n_sims": forecast_agent.N_SIMS},
+        output_payload=forecast,
+        validator_result="pass", guard_decision="flag" if forecast.get("risk") else "allow", idempotency_key=idem_key,
+    )
+    seq += 1
+
     # 10. Next-Step Explanation + Strict Number Validator + Regulatory Wording Guardrail
     supplied_numbers = {
         "cash_sales_inr": cash_sales,
@@ -404,6 +431,9 @@ def _run_voice_close(
     triggers = evaluate_triggers(
         conn, vendor_id, c_date, gap, cash_sales, recon["authoritative_digital_inr"], language=lang
     )
+    fc_trigger = forecast_agent.risk_trigger(forecast)  # the agent queues its own reminder when tomorrow looks risky
+    if fc_trigger:
+        triggers.append(fc_trigger)
     append_step(
         conn, run_id, seq=seq, stage="triggers", tool="deterministic_trigger_engine",
         input_payload={"cash_gap_inr": gap["cash_gap_inr"], "pending_dues_inr": pending_dues},
@@ -553,6 +583,8 @@ def _run_voice_close(
         "run_id": run_id,
         "triggers": triggers,
         "decision": decision_out.model_dump(),
+        "forecast": forecast,
+        "outcome_check": outcome_seen,
         "idempotent_replay": False,
     }
 
