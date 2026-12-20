@@ -1,0 +1,7 @@
+apiVersion: 1
+providers:
+  - name: street-saathi
+    folder: Street Saathi
+    type: file
+    options:
+      path: /var/lib/grafana/dashboards

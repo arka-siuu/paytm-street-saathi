@@ -112,14 +112,19 @@ def run_demo_script(mode: str = "fallback", run_number: int = 1) -> dict[str, An
             b3,
             ramesh_close["reconciliation_status"] == "mismatch_flagged"
             and ramesh_close["reconciliation"]["settlement_digital_inr"] == 1150
-            and ramesh_close["gap"]["cash_gap_inr"] > 0
+            # Cash ₹1,200 + Paytm settled ₹1,150 = ₹2,350 covers ₹1,777 needed: not short, so pay the ₹400 due.
+            and ramesh_close["gap"]["money_available_inr"] == 2350
+            and ramesh_close["gap"]["cash_gap_inr"] == 0
+            and ramesh_close["next_step"]["type"] == "pay_due"
             and ramesh_close["next_step"]["number_validator_passed"] is True
             and ramesh_close["next_step"]["unsupported_numbers"] == [],
             {
                 "reconciliation_status": ramesh_close["reconciliation_status"],
                 "settlement_authoritative": ramesh_close["reconciliation"]["settlement_digital_inr"],
                 "spoken_claimed": ramesh_close["reconciliation"]["claimed_digital_inr"],
+                "money_available_inr": ramesh_close["gap"]["money_available_inr"],
                 "cash_gap_inr": ramesh_close["gap"]["cash_gap_inr"],
+                "next_step": ramesh_close["next_step"]["type"],
                 "number_validator_passed": ramesh_close["next_step"]["number_validator_passed"],
                 "cost_inr": ramesh_close["cost_inr"],
             },
@@ -150,7 +155,8 @@ def run_demo_script(mode: str = "fallback", run_number: int = 1) -> dict[str, An
             b4b,
             saathi_surv > base_surv
             and arena_res["summary_validator_passed"] is True
-            and ramesh_sum["decision"]["source"] == "deterministic",
+            # The trained model orders the cards; the rule-based scorer is the fallback if it is missing.
+            and ramesh_sum["decision"]["source"] in ("local_model", "deterministic"),
             {
                 "arena_mode": arena_res["mode"],
                 "compute_ms": arena_res["compute_ms"],

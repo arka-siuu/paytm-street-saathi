@@ -1,0 +1,54 @@
+# Production-style stack for one small server.
+#   SITE=<ip-with-dashes>.sslip.io docker compose up -d --build                 # app + HTTPS
+#   SITE=... GRAFANA_PASSWORD=... docker compose --profile metrics up -d --build # + Prometheus and Grafana
+services:
+  app:
+    build: .
+    env_file: .env
+    environment:
+      DATABASE_PATH: /app/data/street_saathi.db
+    volumes:
+      - saathi-data:/app/data
+    restart: unless-stopped
+
+  # Automatic HTTPS (Let's Encrypt). HTTPS is also what lets phone browsers use the microphone.
+  caddy:
+    image: public.ecr.aws/docker/library/caddy:2
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      SITE: ${SITE:-localhost}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+    depends_on: [app]
+    restart: unless-stopped
+
+  prometheus:
+    image: quay.io/prometheus/prometheus:v3.5.0
+    profiles: [metrics]
+    command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.retention.time=15d"]
+    volumes:
+      - ./deploy/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prom-data:/prometheus
+    restart: unless-stopped
+
+  grafana:
+    image: docker.io/grafana/grafana:12.1.0
+    profiles: [metrics]
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:?set GRAFANA_PASSWORD}
+      GF_SERVER_ROOT_URL: https://grafana.${SITE:-localhost}
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+    volumes:
+      - ./deploy/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./deploy/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    restart: unless-stopped
+
+volumes:
+  saathi-data:
+  caddy-data:
+  prom-data:
+  grafana-data:
