@@ -229,33 +229,33 @@ export const JudgeOverview: React.FC<Props> = ({ onOpenFeature }) => {
           )}
         </div>
 
-        {/* Bottom Prev / Next Story Controls */}
-        <div className="mt-6 flex items-center justify-between border-t border-slate-100 pt-4">
+        {/* Bottom Prev / Next Story Controls (Large & Prominent for Stage & Judges) */}
+        <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-4">
           <button
             disabled={idx === 0}
             onClick={() => setIdx((i) => Math.max(0, i - 1))}
-            className="flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+            className="flex items-center gap-2 rounded-xl border-2 border-slate-300 bg-white px-5 py-3 text-sm font-extrabold text-slate-800 shadow-sm transition hover:border-paytm-navy hover:bg-slate-50 active:scale-95 disabled:opacity-40"
           >
-            <ChevronLeft className="h-4 w-4" /> Previous
+            <ChevronLeft className="h-5 w-5" /> Previous
           </button>
 
-          <span className="text-xs font-medium text-slate-400">
-            Story {idx + 1} / {CHAPTERS.length} · Use ← / → keys or buttons
+          <span className="text-xs font-semibold text-slate-500">
+            Chapter {idx + 1} of {CHAPTERS.length} · ← / → keys
           </span>
 
           {idx < CHAPTERS.length - 1 ? (
             <button
               onClick={() => setIdx((i) => Math.min(CHAPTERS.length - 1, i + 1))}
-              className="flex items-center gap-1.5 rounded-xl bg-paytm-navy px-4 py-2 text-xs font-extrabold text-white shadow-sm hover:brightness-110"
+              className="flex items-center gap-2 rounded-xl bg-gradient-to-r from-paytm-navy to-[#0074a8] px-7 py-3 text-sm font-black text-white shadow-lg ring-2 ring-amber-400 transition hover:brightness-110 active:scale-95"
             >
-              Next Chapter <ChevronRight className="h-4 w-4" />
+              Next Chapter <ChevronRight className="h-5 w-5 text-amber-300" />
             </button>
           ) : (
             <button
               onClick={() => onOpenFeature("vendor")}
-              className="flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-extrabold text-white shadow-sm hover:bg-emerald-700"
+              className="flex items-center gap-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 px-7 py-3 text-sm font-black text-white shadow-lg ring-2 ring-emerald-300 transition hover:brightness-110 active:scale-95"
             >
-              Start Live Prototype <ArrowRight className="h-4 w-4" />
+              Launch Live Prototype <ArrowRight className="h-5 w-5" />
             </button>
           )}
         </div>

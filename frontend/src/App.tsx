@@ -81,26 +81,30 @@ export default function App() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {/* Highlighted 2-Min Judge View ON/OFF Toggle (OFF by default so clean prototype loads first) */}
+            {/* Highly Visible 2-Min Judge View ON/OFF Toggle (OFF by default so clean prototype loads first) */}
             <button
               onClick={() => setJudgeView((v) => !v)}
               role="switch"
               aria-checked={judgeView}
-              className={`flex items-center gap-2 rounded-full px-3.5 py-1.5 text-xs font-extrabold transition active:scale-95 ${
+              className={`flex items-center gap-2.5 rounded-full px-4 py-2 text-sm font-black tracking-tight shadow-md transition active:scale-95 ${
                 judgeView
-                  ? "bg-paytm-navy text-white shadow-md ring-2 ring-amber-400"
-                  : "bg-gradient-to-r from-amber-300 via-yellow-200 to-amber-300 text-slate-950 shadow-sm ring-2 ring-amber-400/80 hover:brightness-105"
+                  ? "bg-paytm-navy text-white ring-2 ring-amber-400 shadow-amber-300/40"
+                  : "bg-gradient-to-r from-amber-400 via-yellow-300 to-amber-400 text-slate-950 ring-2 ring-paytm-navy hover:brightness-105"
               }`}
               title="Open 2-Minute Judge User Story Walkthrough"
             >
-              <Award className={`h-3.5 w-3.5 ${judgeView ? "text-amber-300" : "text-paytm-navy"}`} />
-              <span>{judgeView ? "Judge Story: ON" : "2-Min Judge View"}</span>
+              <span className="relative flex h-2.5 w-2.5">
+                <span className={`absolute inline-flex h-full w-full animate-ping rounded-full opacity-75 ${judgeView ? "bg-amber-300" : "bg-paytm-navy"}`} />
+                <span className={`relative inline-flex h-2.5 w-2.5 rounded-full ${judgeView ? "bg-amber-400" : "bg-paytm-navy"}`} />
+              </span>
+              <Award className={`h-4 w-4 ${judgeView ? "text-amber-300" : "text-paytm-navy"}`} />
+              <span>{judgeView ? "2-Min Judge Story: ON" : "2-Min Judge View"}</span>
               <span
-                className={`inline-flex h-4 w-7 items-center rounded-full p-0.5 transition ${
-                  judgeView ? "bg-amber-400 justify-end" : "bg-paytm-navy/80 justify-start"
+                className={`inline-flex h-5 w-9 items-center rounded-full p-0.5 transition ${
+                  judgeView ? "bg-amber-400 justify-end" : "bg-paytm-navy justify-start"
                 }`}
               >
-                <span className="h-3 w-3 rounded-full bg-white shadow" />
+                <span className="h-4 w-4 rounded-full bg-white shadow" />
               </span>
             </button>
 

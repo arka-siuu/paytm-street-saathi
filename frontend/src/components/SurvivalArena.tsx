@@ -114,52 +114,50 @@ function HabitatCanvas({
 
       ctx.imageSmoothingEnabled = false;
 
-      // 1. Tiled Pixel Terrain (warm Bengaluru evening park grass + sidewalks)
+      // 1. Warm Indian Evening Bazaar Terrain (terracotta bazaar blocks + neem trees, NOT generic green forest)
       const TILE = 16;
       for (let ty = 0; ty < H; ty += TILE) {
         for (let tx = 0; tx < W; tx += TILE) {
           const checker = ((tx / TILE) + (ty / TILE)) % 2 === 0;
           ctx.fillStyle = hasRain
-            ? checker ? "#1a2f2a" : "#172925"
-            : checker ? "#20392c" : "#1d3428";
+            ? checker ? "#1f2430" : "#1b202b"
+            : checker ? "#2b2421" : "#26201d";
           ctx.fillRect(tx, ty, TILE, TILE);
         }
       }
 
-      // Subtle park tree pixel clusters in corners/medians
+      // Warm neem/banyan street trees & terracotta corner planters
       const trees = [
-        [24, 14], [116, 14], [358, 14], [456, 14],
-        [24, 140], [190, 140], [290, 140], [456, 140],
-        [24, 264], [130, 264], [350, 264], [456, 264],
+        [22, 14], [116, 14], [360, 14], [456, 14],
+        [22, 140], [186, 140], [294, 140], [456, 140],
+        [22, 264], [128, 264], [352, 264], [456, 264],
       ];
       for (const [tx, ty] of trees) {
-        ctx.fillStyle = "#14532d";
-        ctx.fillRect(tx - 6, ty - 5, 12, 10);
         ctx.fillStyle = "#166534";
-        ctx.fillRect(tx - 4, ty - 7, 8, 8);
+        ctx.fillRect(tx - 5, ty - 4, 10, 8);
         ctx.fillStyle = "#22c55e";
-        ctx.fillRect(tx - 2, ty - 6, 4, 3);
+        ctx.fillRect(tx - 3, ty - 6, 6, 5);
       }
 
-      // 2. Paved Footpaths & Asphalt Food Streets (2 horizontal + 1 central vertical)
+      // 2. Sandstone Indian Footpaths & Evening Asphalt Food Streets
       const hRoad1 = Math.round(H * 0.26);
       const hRoad2 = Math.round(H * 0.74);
       const vRoad = Math.round(W * 0.50);
 
-      // Footpath borders
-      ctx.fillStyle = "#334155";
-      ctx.fillRect(0, hRoad1 - 15, W, 30);
-      ctx.fillRect(0, hRoad2 - 15, W, 30);
-      ctx.fillRect(vRoad - 16, 0, 32, H);
+      // Warm sandstone curb/footpaths
+      ctx.fillStyle = "#4b3b32";
+      ctx.fillRect(0, hRoad1 - 16, W, 32);
+      ctx.fillRect(0, hRoad2 - 16, W, 32);
+      ctx.fillRect(vRoad - 17, 0, 34, H);
 
       // Asphalt surface
-      ctx.fillStyle = hasRain ? "#182436" : "#1e293b";
+      ctx.fillStyle = hasRain ? "#141d2e" : "#1e2430";
       ctx.fillRect(0, hRoad1 - 10, W, 20);
       ctx.fillRect(0, hRoad2 - 10, W, 20);
       ctx.fillRect(vRoad - 11, 0, 22, H);
 
-      // Lane dashes
-      ctx.fillStyle = "#475569";
+      // Yellow Indian road center dashes
+      ctx.fillStyle = "rgba(250, 204, 21, 0.45)";
       for (let x = 8; x < W; x += 22) {
         ctx.fillRect(x, hRoad1 - 1, 10, 2);
         ctx.fillRect(x, hRoad2 - 1, 10, 2);
@@ -168,35 +166,71 @@ function HabitatCanvas({
         ctx.fillRect(vRoad - 1, y, 2, 9);
       }
 
-      // 3. Landmark Resource Hubs (Mandi, Gas Depot, Office Gates — like Jevolution water/food sources!)
+      // Warm sodium-vapor streetlamp pools & marigold festival bunting
+      for (const lx of [76, 168, 312, 404]) {
+        for (const ly of [hRoad1, hRoad2]) {
+          ctx.fillStyle = hasFest ? "rgba(251, 146, 60, 0.20)" : "rgba(253, 224, 71, 0.11)";
+          ctx.beginPath();
+          ctx.arc(lx, ly, 16, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      if (hasFest) {
+        // Marigold & fairy lights strung across the bazaar road!
+        for (let fx = 16; fx < W - 16; fx += 14) {
+          ctx.fillStyle = fx % 28 === 0 ? "#fb923c" : "#facc15";
+          ctx.fillRect(fx, hRoad1 - 13, 4, 3);
+          ctx.fillRect(fx, hRoad2 - 13, 4, 3);
+        }
+      }
+
+      // 3. Real Indian Bazaar Landmarks (KR Market Mandi, Gas Cylinders, Tech Park, Namma Metro)
       const drawHub = (x: number, y: number, w: number, h: number, fill: string, border: string, text: string) => {
         ctx.fillStyle = fill;
         ctx.fillRect(x, y, w, h);
         ctx.strokeStyle = border;
         ctx.lineWidth = 1.5;
         ctx.strokeRect(x, y, w, h);
-        ctx.fillStyle = "#f8fafc";
+        ctx.fillStyle = "#fffbeb";
         ctx.font = "bold 8px monospace";
         ctx.textAlign = "center";
         ctx.fillText(text, x + w / 2, y + h / 2 + 3);
       };
-      drawHub(vRoad - 30, 5, 60, 16, hasPrice ? "#92400e" : "#1e3a5f", hasPrice ? "#fbbf24" : "#38bdf8", hasPrice ? "MANDI +28%" : "MANDI");
-      drawHub(vRoad - 30, H - 21, 60, 16, hasCrunch ? "#881337" : "#312e81", hasCrunch ? "#fb7185" : "#818cf8", hasCrunch ? "GAS CRUNCH" : "GAS DEPOT");
-      drawHub(6, hRoad1 - 8, 44, 16, hasFest ? "#581c87" : "#0f172a", hasFest ? "#c084fc" : "#475569", "TECH GATE");
-      drawHub(W - 50, hRoad2 - 8, 44, 16, hasFest ? "#581c87" : "#0f172a", hasFest ? "#c084fc" : "#475569", "METRO");
+      drawHub(vRoad - 42, 4, 84, 16, hasPrice ? "#9a3412" : "#78350f", hasPrice ? "#fbbf24" : "#f59e0b", hasPrice ? "KR MANDI +28%" : "KR MARKET MANDI");
+      drawHub(vRoad - 38, H - 20, 76, 16, hasCrunch ? "#881337" : "#7f1d1d", hasCrunch ? "#fb7185" : "#ef4444", hasCrunch ? "GAS CRUNCH!" : "GAS CYLINDERS");
+      drawHub(6, hRoad1 - 8, 56, 16, hasFest ? "#6b21a8" : "#002970", hasFest ? "#facc15" : "#00baf2", "TECH PARK");
+      drawHub(W - 68, hRoad2 - 8, 62, 16, hasFest ? "#6b21a8" : "#14532d", hasFest ? "#facc15" : "#4ade80", "NAMMA METRO");
 
-      // Zone captions
-      ctx.fillStyle = "rgba(226,232,240,0.48)";
+      // Bengaluru Food-Street Labels
+      ctx.fillStyle = "rgba(254,243,199,0.58)";
       ctx.font = "bold 8px monospace";
       ctx.textAlign = "left";
-      ctx.fillText("KORAMANGALA", 8, 13);
-      ctx.fillText("INDIRANAGAR", 8, H - 7);
+      ctx.fillText("KORAMANGALA CHAAT ST", 8, 13);
+      ctx.fillText("INDIRANAGAR TIFFIN", 8, H - 6);
       ctx.textAlign = "right";
-      ctx.fillText("HSR 27TH MAIN", W - 8, 13);
-      ctx.fillText("BTM FOOD ST", W - 8, H - 7);
+      ctx.fillText("HSR TEA & BAJJI", W - 8, 13);
+      ctx.fillText("BTM BIRYANI LANE", W - 8, H - 6);
 
-      // 4. Flowing Pixel Customers along the food streets
+      // 3b. Bengaluru Yellow-Green Auto-Rickshaws cruising smoothly along the asphalt avenues!
+      const autos = [
+        { y: hRoad1 - 4, speed: 0.75, dir: 1, start: 40 },
+        { y: hRoad2 + 3, speed: 0.65, dir: -1, start: 320 },
+      ];
+      for (const a of autos) {
+        const ax = ((a.start + tick * a.speed * a.dir * (hasRain ? 0.55 : 1)) % (W + 40) + (W + 40)) % (W + 40) - 20;
+        // Green lower body + yellow hood (iconic Bengaluru auto!)
+        ctx.fillStyle = "#15803d";
+        ctx.fillRect(Math.round(ax) - 6, a.y - 3, 12, 6);
+        ctx.fillStyle = "#facc15";
+        ctx.fillRect(Math.round(ax) - 4, a.y - 3, 7, 3);
+        // Warm headlight beam
+        ctx.fillStyle = "rgba(254, 240, 138, 0.35)";
+        ctx.fillRect(a.dir > 0 ? Math.round(ax) + 6 : Math.round(ax) - 12, a.y - 2, 6, 4);
+      }
+
+      // 4. Flowing Indian Evening Customers (saffron/blue/white kurtas strolling footpaths)
       const activeWalkers = hasFest ? 28 : hasRain ? 8 : 18;
+      const kurtaColors = ["#fde68a", "#93c5fd", "#fca5a5", "#f8fafc", "#fdba74"];
       for (let i = 0; i < activeWalkers; i++) {
         const w = walkers[i];
         const move = (tick * w.speed * (hasRain ? 0.5 : hasFest ? 1.45 : 1.0) * w.dir * 100 + w.offset + 1000) % 100;
@@ -204,18 +238,22 @@ function HabitatCanvas({
         let py = 0;
         if (w.lane === 0) {
           px = (move / 100) * W;
-          py = hRoad1 + w.jitter;
+          py = hRoad1 + (w.jitter > 0 ? 12 : -12);
         } else if (w.lane === 1) {
           px = (move / 100) * W;
-          py = hRoad2 + w.jitter;
+          py = hRoad2 + (w.jitter > 0 ? 12 : -12);
         } else {
-          px = vRoad + w.jitter;
+          px = vRoad + (w.jitter > 0 ? 13 : -13);
           py = (move / 100) * H;
         }
-        ctx.fillStyle = hasFest ? "#fde68a" : "#e2e8f0";
-        ctx.fillRect(Math.round(px) - 1, Math.round(py) - 2, 3, 3);
-        ctx.fillStyle = hasRain ? "#38bdf8" : "#64748b";
-        ctx.fillRect(Math.round(px) - 1, Math.round(py) + 1, 3, 2);
+        ctx.fillStyle = "#fdba74"; // head
+        ctx.fillRect(Math.round(px) - 1, Math.round(py) - 3, 2, 2);
+        ctx.fillStyle = kurtaColors[i % kurtaColors.length]; // kurta
+        ctx.fillRect(Math.round(px) - 1, Math.round(py) - 1, 3, 3);
+        if (hasRain) {
+          ctx.fillStyle = "#38bdf8"; // rain umbrella
+          ctx.fillRect(Math.round(px) - 3, Math.round(py) - 5, 6, 2);
+        }
       }
 
       // 5. Jevolution Local Signaling Arcs (! + >)
@@ -251,32 +289,38 @@ function HabitatCanvas({
         ctx.arc(cx, cy, ds.health === "closed" ? 5 : 9, 0, Math.PI * 2);
         ctx.fill();
 
-        // Pixel-art cart body + awning canopy
+        // Pixel-art Indian Thela (wooden cart + wheels + steaming tawa + Paytm QR blue pixel!)
         if (ds.health === "closed") {
           ctx.fillStyle = "#334155";
-          ctx.fillRect(cx - 5, cy - 3, 10, 6);
+          ctx.fillRect(cx - 6, cy - 3, 12, 6);
           ctx.strokeStyle = "#ef4444";
           ctx.lineWidth = 1.2;
           ctx.beginPath();
-          ctx.moveTo(cx - 3, cy - 2);
-          ctx.lineTo(cx + 3, cy + 2);
-          ctx.moveTo(cx + 3, cy - 2);
-          ctx.lineTo(cx - 3, cy + 2);
+          ctx.moveTo(cx - 4, cy - 2);
+          ctx.lineTo(cx + 4, cy + 2);
+          ctx.moveTo(cx + 4, cy - 2);
+          ctx.lineTo(cx - 4, cy + 2);
           ctx.stroke();
         } else {
-          // Cart counter
-          ctx.fillStyle = "#f8fafc";
-          ctx.fillRect(cx - 5, cy - 1, 10, 5);
-          // Canopy awning colored by health
+          // Wooden thela base + two wheels
+          ctx.fillStyle = "#92400e";
+          ctx.fillRect(cx - 6, cy, 12, 4);
+          ctx.fillStyle = "#0f172a";
+          ctx.fillRect(cx - 5, cy + 4, 2, 2);
+          ctx.fillRect(cx + 3, cy + 4, 2, 2);
+          // Canopy awning (emerald/amber/red by cash health)
           ctx.fillStyle = pal.roof;
-          ctx.fillRect(cx - 6, cy - 5, 12, 4);
-          // Crisp stripe pixel
-          ctx.fillStyle = "rgba(255,255,255,0.6)";
-          ctx.fillRect(cx - 2, cy - 5, 2, 4);
+          ctx.fillRect(cx - 7, cy - 5, 14, 4);
+          ctx.fillStyle = "rgba(255,255,255,0.65)";
+          ctx.fillRect(cx - 3, cy - 5, 2, 4);
           ctx.fillRect(cx + 2, cy - 5, 2, 4);
-          // Vendor pixel dot
-          ctx.fillStyle = "#fdba74";
-          ctx.fillRect(cx - 1, cy, 2, 2);
+          // Warm bulb / steaming tawa + Paytm QR cyan pixel on Saathi carts
+          ctx.fillStyle = "#fef08a";
+          ctx.fillRect(cx - 2, cy - 1, 3, 2);
+          if (isSaathi) {
+            ctx.fillStyle = "#00baf2";
+            ctx.fillRect(cx + 3, cy - 1, 2, 3);
+          }
         }
 
         // Local signal ripple badge (! + > ?)
@@ -899,8 +943,8 @@ export const SurvivalArena: React.FC<Props> = ({ initialCustomShock }) => {
       {/* RIGHT: Dual Pixel-Art Habitats + 30-Day Cash Trajectory */}
       <section className="space-y-3 lg:flex lg:min-h-0 lg:flex-col lg:gap-3 lg:space-y-0">
         <div className="grid shrink-0 gap-3 lg:grid-cols-2">
-          {renderHabitatCard(basePlan, "Habitat A · Do Nothing", "text-rose-500", false)}
-          {renderHabitatCard(activePlan, `Habitat B · ${activePlan?.plan?.label || "Saathi Plan"}`, "text-paytm-navy", true)}
+          {renderHabitatCard(basePlan, "Bazaar A · Bina Plan (Do Nothing)", "text-rose-500", false)}
+          {renderHabitatCard(activePlan, `Bazaar B · ${activePlan?.plan?.label || "Paytm Street Saathi"}`, "text-paytm-navy", true)}
         </div>
 
         <div className="lg:flex lg:min-h-0 lg:flex-1">
