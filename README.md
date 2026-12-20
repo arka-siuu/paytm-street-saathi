@@ -130,6 +130,7 @@ python -m pytest tests/ -v
 - [docs/PRODUCTION_PLAN.md](docs/PRODUCTION_PLAN.md) — Path to production
 - [docs/DEPLOY_AWS.md](docs/DEPLOY_AWS.md) — Docker, HTTPS and AWS under $50
 - [docs/CARRYOVER.md](docs/CARRYOVER.md) — Current state and open items
+- [docs/Paytm_Street_Saathi_Video/](docs/Paytm_Street_Saathi_Video/) — 60-second explainer video, script, voiceover, compliance notes and render scripts
 
 ## On-device models (optional)
 

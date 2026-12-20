@@ -25,3 +25,6 @@ data/tts_cache/
 data/evals/*.log
 data/telemetry.db
 .~lock.*#
+# Video handoff: the zip re-packs files already in the folder, and the deck copy duplicates docs/Paytm_Street_Saathi_Case_Study.pptx
+docs/Paytm_Street_Saathi_Video.zip
+docs/Paytm_Street_Saathi_Video/Paytm_Street_Saathi_Case_Study.pptx
