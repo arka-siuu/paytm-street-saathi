@@ -30,7 +30,7 @@ const SHOCK_BUTTONS = [
   { id: "missed_closes", label: "Missed Closes", icon: VolumeX, color: "bg-slate-600 hover:bg-slate-700", dur: 4 },
 ];
 
-const CARD = "rounded-2xl border border-slate-200 bg-white p-5";
+const CARD = "rounded-2xl border border-slate-200 bg-white p-4";
 const LABEL = "block text-[11px] font-semibold uppercase tracking-wide text-slate-400";
 
 const HEALTH_COLOR: Record<string, string> = {
@@ -231,8 +231,8 @@ export const SurvivalArena: React.FC = () => {
         </div>
 
         {/* 50-stall street grid */}
-        <div className="relative mt-4 overflow-hidden rounded-xl bg-slate-50 ring-1 ring-slate-100">
-          <svg viewBox="0 0 100 100" className="h-56 w-full select-none">
+        <div className="relative mt-3 overflow-hidden rounded-xl bg-slate-50 ring-1 ring-slate-100">
+          <svg viewBox="0 0 100 100" className="h-56 w-full select-none lg:h-[clamp(9rem,26vh,15rem)]">
             {[20, 40, 60, 80].map((y) => (
               <line key={`h-${y}`} x1="0" y1={y} x2="100" y2={y} stroke="#E2E8F0" strokeWidth="0.6" strokeDasharray="2,2" />
             ))}
@@ -306,7 +306,7 @@ export const SurvivalArena: React.FC = () => {
           </svg>
         </div>
 
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
+        <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
           <div className="flex gap-3">
             <span>🟢 {dStats?.healthy}</span>
             <span>🟡 {dStats?.tight}</span>
@@ -322,7 +322,9 @@ export const SurvivalArena: React.FC = () => {
   };
 
   return (
-    <div className="space-y-5 pb-10">
+    <div className="space-y-4 pb-10 lg:grid lg:h-full lg:grid-cols-[330px_minmax(0,1fr)] lg:gap-3 lg:space-y-0 lg:pb-0">
+      {/* Left column: status, results, controls, stall inspector */}
+      <aside className="space-y-3 lg:min-h-0 lg:space-y-2.5 lg:overflow-y-auto lg:pr-0.5">
       {/* Status badges */}
       <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold">
         <span className="flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-1 text-amber-800 ring-1 ring-amber-200">
@@ -347,28 +349,34 @@ export const SurvivalArena: React.FC = () => {
         </div>
       )}
 
-      {/* KPI row */}
+      {/* Results */}
       {data && (
-        <div className="grid gap-4 sm:grid-cols-3">
-          <div className={CARD}>
-            <p className={LABEL}>{activePlan?.plan?.label} · survived</p>
-            <p className="mt-1 text-3xl font-bold text-emerald-600">
+        <div className={`${CARD} space-y-2.5`}>
+          <div className="flex items-end justify-between">
+            <div>
+              <p className={LABEL}>{activePlan?.plan?.label} · survived</p>
+              <p className="text-xs text-slate-400">Do nothing: {basePlan?.survived_out_of_100}/100</p>
+            </div>
+            <p className="text-3xl font-bold text-emerald-600">
               {activePlan?.survived_out_of_100}
               <span className="text-base font-normal text-slate-400">/100</span>
             </p>
-            <p className="mt-1 text-xs text-slate-400">Do nothing: {basePlan?.survived_out_of_100}/100</p>
           </div>
-          <div className={CARD}>
-            <p className={LABEL}>Median ending cash</p>
-            <p className="mt-1 text-3xl font-bold text-paytm-navy">{formatINR(activePlan?.median_ending_cash_inr)}</p>
-            <p className="mt-1 text-xs text-slate-400">Do nothing: {formatINR(basePlan?.median_ending_cash_inr)}</p>
+          <div className="flex items-end justify-between border-t border-slate-100 pt-2.5">
+            <div>
+              <p className={LABEL}>Median ending cash</p>
+              <p className="text-xs text-slate-400">Do nothing: {formatINR(basePlan?.median_ending_cash_inr)}</p>
+            </div>
+            <p className="text-2xl font-bold text-paytm-navy">{formatINR(activePlan?.median_ending_cash_inr)}</p>
           </div>
-          <div className={CARD}>
-            <p className={LABEL}>Range p10–p90</p>
-            <p className="mt-1 text-xl font-bold text-slate-900">
+          <div className="flex items-end justify-between border-t border-slate-100 pt-2.5">
+            <div>
+              <p className={LABEL}>Range p10–p90</p>
+              <p className="text-xs text-slate-400">50 stalls · seed #{data.seed}</p>
+            </div>
+            <p className="text-sm font-bold text-slate-900">
               {formatINR(activePlan?.confidence_range_inr?.p10)} – {formatINR(activePlan?.confidence_range_inr?.p90)}
             </p>
-            <p className="mt-1 text-xs text-slate-400">50 stalls · seed #{data.seed}</p>
           </div>
         </div>
       )}
@@ -404,7 +412,7 @@ export const SurvivalArena: React.FC = () => {
                   setPlaying(false);
                   setDayIdx(Number(e.target.value));
                 }}
-                className="w-28 accent-paytm-navy sm:w-40"
+                className="w-28 accent-paytm-navy sm:w-40 lg:w-32"
               />
             </div>
           </div>
@@ -443,8 +451,8 @@ export const SurvivalArena: React.FC = () => {
           </div>
         </div>
 
-        <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-4">
-          <span className={LABEL}>Shocks</span>
+        <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-slate-100 pt-3">
+          <span className={`${LABEL} w-full`}>Shocks</span>
           {SHOCK_BUTTONS.map((sb) => {
             const Icon = sb.icon;
             const active = shocks.some((s) => s.id === sb.id);
@@ -464,78 +472,7 @@ export const SurvivalArena: React.FC = () => {
         </div>
       </div>
 
-      {/* Side-by-side market maps */}
-      <div className="grid gap-4 lg:grid-cols-2">
-        {renderStreetGrid(basePlan, "Do nothing", "text-rose-500")}
-        {renderStreetGrid(activePlan, activePlan?.plan?.label || "Saathi plan", "text-paytm-navy")}
-      </div>
-
-      <div className="grid gap-4 lg:grid-cols-3">
-        {/* Cash curve */}
-        <div className={`${CARD} lg:col-span-2`}>
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className={LABEL}>Cash over 30 days</p>
-            <div className="flex gap-3 text-[11px] font-semibold">
-              <span className="text-paytm-cyan">━ {activePlan?.plan?.label}</span>
-              <span className="text-rose-500">━ Do nothing</span>
-              <span className="text-red-600">┄ ₹450</span>
-            </div>
-          </div>
-
-          {chartGeom && (
-            <svg viewBox={`0 0 ${chartGeom.W} ${chartGeom.H}`} className="mt-3 h-52 w-full">
-              {shocks.map((sh) => (
-                <rect
-                  key={sh.id}
-                  x={chartGeom.xAt(Math.max(0, sh.start_day - 1))}
-                  y={chartGeom.padT}
-                  width={Math.max(6, chartGeom.xAt(Math.min(29, sh.start_day - 1 + sh.duration_days)) - chartGeom.xAt(Math.max(0, sh.start_day - 1)))}
-                  height={chartGeom.innerH}
-                  fill="rgba(251, 191, 36, 0.12)"
-                />
-              ))}
-
-              <path d={chartGeom.baseFanPath} fill="rgba(244, 63, 94, 0.10)" />
-              <path d={chartGeom.activeFanPath} fill="rgba(0, 186, 242, 0.14)" />
-
-              <line
-                x1={chartGeom.padL}
-                y1={chartGeom.dangerY}
-                x2={chartGeom.W - 14}
-                y2={chartGeom.dangerY}
-                stroke="#DC2626"
-                strokeWidth="1.2"
-                strokeDasharray="4,3"
-              />
-              <text x={chartGeom.padL + 4} y={chartGeom.dangerY - 4} fontSize="9" fill="#DC2626" fontWeight="bold">
-                Min cash ₹450
-              </text>
-
-              <path d={chartGeom.baseMedianPath} fill="none" stroke="#F43F5E" strokeWidth="2.4" />
-              <path d={chartGeom.activeMedianPath} fill="none" stroke="#00BAF2" strokeWidth="2.8" />
-
-              <line
-                x1={chartGeom.xAt(dayIdx)}
-                y1={chartGeom.padT}
-                x2={chartGeom.xAt(dayIdx)}
-                y2={chartGeom.padT + chartGeom.innerH}
-                stroke="#002970"
-                strokeWidth="1.5"
-                strokeDasharray="2,2"
-              />
-              <circle cx={chartGeom.xAt(dayIdx)} cy={chartGeom.yAt(baseDay.median_cash_inr)} r="4" fill="#F43F5E" />
-              <circle cx={chartGeom.xAt(dayIdx)} cy={chartGeom.yAt(activeDay.median_cash_inr)} r="4.5" fill="#00BAF2" />
-
-              {[1, 5, 10, 15, 20, 25, 30].map((d) => (
-                <text key={d} x={chartGeom.xAt(d - 1)} y={chartGeom.H - 6} textAnchor="middle" fontSize="9" fill="#94A3B8">
-                  D{d}
-                </text>
-              ))}
-            </svg>
-          )}
-        </div>
-
-        {/* Stall inspector */}
+      {/* Stall inspector */}
         <div className={CARD}>
           <div className="flex items-center justify-between">
             <p className={LABEL}>Stall</p>
@@ -608,7 +545,82 @@ export const SurvivalArena: React.FC = () => {
             })()
           )}
         </div>
+      </aside>
+
+      {/* Right: the two streets side by side, cash curve below */}
+      <section className="space-y-4 lg:flex lg:min-h-0 lg:flex-col lg:gap-3 lg:space-y-0">
+      <div className="grid shrink-0 gap-4 lg:grid-cols-2 lg:gap-3">
+        {renderStreetGrid(basePlan, "Do nothing", "text-rose-500")}
+        {renderStreetGrid(activePlan, activePlan?.plan?.label || "Saathi plan", "text-paytm-navy")}
       </div>
+
+      <div className="lg:flex lg:min-h-0 lg:flex-1">
+        {/* Cash curve */}
+        <div className={`${CARD} lg:flex lg:min-h-0 lg:w-full lg:flex-col`}>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className={LABEL}>Cash over 30 days</p>
+            <div className="flex gap-3 text-[11px] font-semibold">
+              <span className="text-paytm-cyan">━ {activePlan?.plan?.label}</span>
+              <span className="text-rose-500">━ Do nothing</span>
+              <span className="text-red-600">┄ ₹450</span>
+            </div>
+          </div>
+
+          {chartGeom && (
+            <svg viewBox={`0 0 ${chartGeom.W} ${chartGeom.H}`} className="mt-2 h-52 w-full lg:h-auto lg:min-h-0 lg:flex-1">
+              {shocks.map((sh) => (
+                <rect
+                  key={sh.id}
+                  x={chartGeom.xAt(Math.max(0, sh.start_day - 1))}
+                  y={chartGeom.padT}
+                  width={Math.max(6, chartGeom.xAt(Math.min(29, sh.start_day - 1 + sh.duration_days)) - chartGeom.xAt(Math.max(0, sh.start_day - 1)))}
+                  height={chartGeom.innerH}
+                  fill="rgba(251, 191, 36, 0.12)"
+                />
+              ))}
+
+              <path d={chartGeom.baseFanPath} fill="rgba(244, 63, 94, 0.10)" />
+              <path d={chartGeom.activeFanPath} fill="rgba(0, 186, 242, 0.14)" />
+
+              <line
+                x1={chartGeom.padL}
+                y1={chartGeom.dangerY}
+                x2={chartGeom.W - 14}
+                y2={chartGeom.dangerY}
+                stroke="#DC2626"
+                strokeWidth="1.2"
+                strokeDasharray="4,3"
+              />
+              <text x={chartGeom.padL + 4} y={chartGeom.dangerY - 4} fontSize="9" fill="#DC2626" fontWeight="bold">
+                Min cash ₹450
+              </text>
+
+              <path d={chartGeom.baseMedianPath} fill="none" stroke="#F43F5E" strokeWidth="2.4" />
+              <path d={chartGeom.activeMedianPath} fill="none" stroke="#00BAF2" strokeWidth="2.8" />
+
+              <line
+                x1={chartGeom.xAt(dayIdx)}
+                y1={chartGeom.padT}
+                x2={chartGeom.xAt(dayIdx)}
+                y2={chartGeom.padT + chartGeom.innerH}
+                stroke="#002970"
+                strokeWidth="1.5"
+                strokeDasharray="2,2"
+              />
+              <circle cx={chartGeom.xAt(dayIdx)} cy={chartGeom.yAt(baseDay.median_cash_inr)} r="4" fill="#F43F5E" />
+              <circle cx={chartGeom.xAt(dayIdx)} cy={chartGeom.yAt(activeDay.median_cash_inr)} r="4.5" fill="#00BAF2" />
+
+              {[1, 5, 10, 15, 20, 25, 30].map((d) => (
+                <text key={d} x={chartGeom.xAt(d - 1)} y={chartGeom.H - 6} textAnchor="middle" fontSize="9" fill="#94A3B8">
+                  D{d}
+                </text>
+              ))}
+            </svg>
+          )}
+        </div>
+
+      </div>
+      </section>
     </div>
   );
 };

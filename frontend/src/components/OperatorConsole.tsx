@@ -18,6 +18,7 @@ import { ModelsBoard } from "./ModelsBoard";
 import { ObservabilityBoard } from "./ObservabilityBoard";
 import { AnalyticsBoard } from "./AnalyticsBoard";
 import { BusinessList, Overview, HowItHappened, ConsoleHeader } from "./OwnerDashboard";
+import { OnDeviceModels } from "./OnDeviceModels";
 
 interface Props {
   vendorId: string;
@@ -106,9 +107,46 @@ export const OperatorConsole: React.FC<Props> = ({ vendorId, health, summary, on
   };
 
   return (
-    <div className="flex gap-5 pb-10">
-      <BusinessList vendorId={vendorId} onSelect={onSelectVendor} refreshKey={health} />
-      <div className="min-w-0 flex-1 space-y-4">
+    <div className="gap-3 pb-6 lg:grid lg:h-full lg:grid-cols-[272px_minmax(0,1fr)] lg:pb-0">
+      {/* Left rail: businesses, uptime, controls, on-device models */}
+      <aside className="mb-3 space-y-2.5 lg:mb-0 lg:min-h-0 lg:overflow-y-auto">
+        <BusinessList
+          vendorId={vendorId}
+          onSelect={onSelectVendor}
+          refreshKey={health}
+          className="rounded-2xl bg-white p-2 ring-1 ring-slate-200"
+        />
+        <ProviderHealthPanel health={health} compact />
+        <div className="grid grid-cols-3 gap-2">
+          <button
+            onClick={handleToggleAI}
+            disabled={busy}
+            title={aiEnabled ? "Turn AI off (vendor gets a manual form)" : "Turn AI on"}
+            className={`rounded-xl p-2 text-left ring-1 ${aiEnabled ? "bg-emerald-50 ring-emerald-200" : "bg-red-50 ring-red-200"}`}
+          >
+            <span className="flex items-center gap-1 text-[10px] font-bold uppercase text-slate-500"><Power className="h-3 w-3" /> AI</span>
+            <span className={`block text-sm font-extrabold ${aiEnabled ? "text-emerald-700" : "text-red-700"}`}>{aiEnabled ? "On" : "Off"}</span>
+            <span className="block text-[9px] text-slate-500">tap to {aiEnabled ? "turn off" : "turn on"}</span>
+          </button>
+          <div className="rounded-xl bg-white p-2 ring-1 ring-slate-200" title={`₹${(budget?.total_spent_inr ?? 0).toFixed(4)} of ₹${budget?.budget_cap_inr ?? 10000} · ${budget?.total_closes ?? 0} closes`}>
+            <span className="flex items-center gap-1 text-[10px] font-bold uppercase text-slate-500"><DollarSign className="h-3 w-3" /> Cost</span>
+            <span className="block text-sm font-extrabold text-paytm-navy">₹{(budget?.avg_cost_per_close_inr ?? 0).toFixed(3)}</span>
+            <span className="block text-[9px] text-slate-500">per close · {budget?.total_closes ?? 0}</span>
+          </div>
+          <button
+            onClick={handleResetDemo}
+            disabled={busy}
+            className="rounded-xl bg-white p-2 text-left ring-1 ring-slate-200 hover:bg-slate-50"
+          >
+            <span className="flex items-center gap-1 text-[10px] font-bold uppercase text-slate-500"><RefreshCw className="h-3 w-3" /> Demo</span>
+            <span className="block text-sm font-extrabold text-slate-800">Reset</span>
+            <span className="block text-[9px] text-slate-500">fresh data</span>
+          </button>
+        </div>
+        <OnDeviceModels refreshKey={health} />
+      </aside>
+
+      <div className="min-w-0 space-y-3 lg:flex lg:min-h-0 lg:flex-col lg:space-y-0 lg:gap-2.5">
         <ConsoleHeader
           summary={summary}
           trace={activeTrace}
@@ -116,8 +154,9 @@ export const OperatorConsole: React.FC<Props> = ({ vendorId, health, summary, on
           busy={busy}
           onToggleAI={handleToggleAI}
           onReset={handleResetDemo}
+          showControls={false}
         />
-        <div className="flex gap-6 border-b border-slate-200 text-sm">
+        <div className="flex shrink-0 gap-6 overflow-x-auto border-b border-slate-200 text-sm">
           {([
             ["overview", "Overview"],
             ["how", "How it happened"],
@@ -129,7 +168,7 @@ export const OperatorConsole: React.FC<Props> = ({ vendorId, health, summary, on
             <button
               key={id}
               onClick={() => setTab(id)}
-              className={`-mb-px border-b-2 pb-2 font-semibold ${
+              className={`-mb-px shrink-0 border-b-2 pb-2 font-semibold ${
                 tab === id ? "border-paytm-navy text-paytm-navy" : "border-transparent text-slate-500 hover:text-slate-800"
               }`}
             >
@@ -138,8 +177,9 @@ export const OperatorConsole: React.FC<Props> = ({ vendorId, health, summary, on
           ))}
         </div>
         {notice && (
-          <div className="rounded-xl bg-paytm-light px-4 py-2 text-sm font-medium text-paytm-navy">{notice}</div>
+          <div className="shrink-0 rounded-xl bg-paytm-light px-4 py-1.5 text-sm font-medium text-paytm-navy">{notice}</div>
         )}
+        <div className={`lg:min-h-0 lg:flex-1 ${tab === "overview" ? "" : "lg:overflow-y-auto lg:pr-1"}`}>
         {tab === "overview" && <Overview summary={summary} trace={activeTrace} onOpenHow={() => setTab("how")} />}
         {tab === "how" && <HowItHappened trace={activeTrace} summary={summary} full />}
         {tab === "models" && <ModelsBoard />}
@@ -148,69 +188,8 @@ export const OperatorConsole: React.FC<Props> = ({ vendorId, health, summary, on
         {tab === "hood" && (
     <div className="space-y-4">
 
-      {/* Top Row: AI-OFF SWITCH (Wow #4) + Cost Meter + Resilience Controls */}
-      <div className="grid gap-4 md:grid-cols-3">
-        {/* AI-OFF SWITCH */}
-        <div
-          className={`rounded-2xl border-2 p-4 shadow-sm ${
-            aiEnabled ? "border-emerald-400 bg-emerald-50/50" : "border-red-500 bg-red-50"
-          }`}
-        >
-          <div className="flex items-center justify-between">
-            <span className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-slate-700">
-              <Power className="h-4 w-4" /> AI switch
-            </span>
-            <span
-              className={`rounded-full px-2.5 py-0.5 text-xs font-extrabold ${
-                aiEnabled ? "bg-emerald-600 text-white" : "bg-red-600 text-white"
-              }`}
-            >
-              {aiEnabled ? "AI ON" : "AI OFF"}
-            </span>
-          </div>
-          <p className="mt-2 text-xs text-slate-600">Off = vendor gets a manual form.</p>
-          <button
-            onClick={handleToggleAI}
-            disabled={busy}
-            className={`mt-3 w-full rounded-xl py-2.5 text-xs font-extrabold text-white shadow ${
-              aiEnabled ? "bg-red-600 hover:bg-red-700" : "bg-emerald-600 hover:bg-emerald-700"
-            }`}
-          >
-            {aiEnabled ? "Turn AI off" : "Turn AI on"}
-          </button>
-        </div>
-
-        {/* COST-PER-CLOSE METER & BUDGET GUARD */}
-        <div className="rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-200">
-          <div className="flex items-center gap-1.5 text-xs font-extrabold uppercase text-slate-700">
-            <DollarSign className="h-4 w-4 text-paytm-navy" /> Cost per close
-          </div>
-          <div className="mt-2 flex items-baseline justify-between">
-            <div>
-              <p className="text-2xl font-extrabold text-paytm-navy">
-                ₹{(budget?.avg_cost_per_close_inr ?? 0).toFixed(4)}
-              </p>
-              <p className="text-[11px] text-slate-500">average</p>
-            </div>
-            <div className="text-right">
-              <p className="text-sm font-bold text-slate-800">
-                ₹{(budget?.total_spent_inr ?? 0).toFixed(4)} / ₹{budget?.budget_cap_inr ?? 10000}
-              </p>
-              <p className="text-[11px] text-slate-500">{budget?.total_closes ?? 0} closes logged</p>
-            </div>
-          </div>
-          <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-slate-100">
-            <div
-              className="h-full bg-paytm-cyan"
-              style={{
-                width: `${Math.min(100, ((budget?.total_spent_inr || 0) / (budget?.budget_cap_inr || 10000)) * 100)}%`,
-              }}
-            />
-          </div>
-        </div>
-
-        <ProviderHealthPanel health={health} />
-
+      {/* AI switch, cost per close and uptime are in the left rail */}
+      <div className="grid gap-4 md:grid-cols-2">
         {/* RESILIENCE CONTROLS: Provider Fallback + Webhook + One-Click Reset */}
         <div className="rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-200">
           <p className="text-xs font-extrabold uppercase text-slate-700">Providers and demo</p>
@@ -434,6 +413,7 @@ export const OperatorConsole: React.FC<Props> = ({ vendorId, health, summary, on
       </div>
     </div>
         )}
+        </div>
       </div>
     </div>
   );

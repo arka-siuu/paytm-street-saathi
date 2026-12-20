@@ -3,7 +3,7 @@ import { HeartPulse, RefreshCw } from "lucide-react";
 import { api } from "../api";
 
 /** Live model uptime: per-provider success rate, latency and recent calls since server start. */
-export const ProviderHealthPanel: React.FC<{ health: any }> = ({ health }) => {
+export const ProviderHealthPanel: React.FC<{ health: any; compact?: boolean }> = ({ health, compact }) => {
   const [stats, setStats] = useState<any>(null);
   const [probing, setProbing] = useState(false);
   const [probe, setProbe] = useState<any>(null);
@@ -36,6 +36,47 @@ export const ProviderHealthPanel: React.FC<{ health: any }> = ({ health }) => {
   const providers: [string, any][] = Object.entries(stats?.providers || {});
   const uptimeMin = Math.floor((stats?.server_uptime_s || 0) / 60);
   const live = health?.live_llm_backend;
+
+  const dot = (p: any) => {
+    const rate = p.success_rate_pct;
+    return !p.configured ? "bg-slate-300" : rate === null ? "bg-sky-400" : rate >= 95 ? "bg-emerald-500" : rate >= 80 ? "bg-amber-500" : "bg-red-500";
+  };
+
+  if (compact) {
+    return (
+      <div className="rounded-2xl bg-white p-3 ring-1 ring-slate-200">
+        <div className="flex items-center justify-between">
+          <span className="flex items-center gap-1.5 text-[11px] font-extrabold uppercase text-slate-700">
+            <HeartPulse className="h-3.5 w-3.5 text-paytm-navy" /> Uptime
+            <span className="font-medium normal-case text-slate-400">· {uptimeMin} min · {live || "offline"}</span>
+          </span>
+          <button onClick={runProbe} disabled={probing} title="Probe now" className="rounded-md bg-slate-100 p-1 text-slate-600 hover:bg-slate-200">
+            <RefreshCw className={`h-3 w-3 ${probing ? "animate-spin" : ""}`} />
+          </button>
+        </div>
+        <div className="mt-1.5 space-y-1">
+          {providers.map(([name, p]) => {
+            const probed = probe?.[name];
+            return (
+              <div key={name} className="flex items-center gap-1.5 text-[11px]" title={p.last_error ? `last error: ${p.last_error}` : p.model || ""}>
+                <span className={`h-2 w-2 shrink-0 rounded-full ${dot(p)}`} />
+                <span className="w-[72px] shrink-0 truncate font-semibold text-slate-800">{name}</span>
+                <span className="flex min-w-0 flex-1 gap-px">
+                  {(p.recent || []).slice(-24).map((r: any, i: number) => (
+                    <span key={i} className={`h-2.5 w-1 rounded-sm ${r.ok ? "bg-emerald-400" : "bg-red-400"}`} />
+                  ))}
+                </span>
+                <span className="shrink-0 text-right font-mono text-[10px] text-slate-500">
+                  {!p.configured ? "no key" : p.success_rate_pct === null ? "idle" : `${p.success_rate_pct}%${p.p50_latency_ms != null ? ` · ${p.p50_latency_ms}ms` : ""}`}
+                  {probed ? (probed.ok ? " ✓" : " ✗") : ""}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-200">

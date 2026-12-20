@@ -54,11 +54,33 @@ export default function App() {
     if (step) setActiveTab(step.tab);
   };
 
+  const renderTabs = () =>
+    TABS.map((t) => {
+      const Icon = t.icon;
+      const active = activeTab === t.id;
+      return (
+        <button
+          key={t.id}
+          onClick={() => setActiveTab(t.id)}
+          className={`flex shrink-0 items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold transition ${
+            active ? "bg-paytm-navy text-white shadow-sm" : "text-slate-600 hover:bg-slate-100"
+          }`}
+        >
+          <Icon className="h-3.5 w-3.5" />
+          {t.label}
+        </button>
+      );
+    });
+
+  // Laptop surfaces (everything except the vendor's phone) fill one screen with no page scroll.
+  const laptop = activeTab !== "vendor";
+  const width = laptop ? "max-w-[1680px]" : "max-w-6xl";
+
   return (
-    <div className="min-h-screen bg-slate-100">
+    <div className={`bg-slate-100 ${laptop ? "min-h-screen lg:flex lg:h-screen lg:flex-col lg:overflow-hidden" : "min-h-screen"}`}>
       {/* Top Demo Navigation Bar */}
-      <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/95 backdrop-blur">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-4 py-2.5">
+      <header className="sticky top-0 z-20 shrink-0 border-b border-slate-200 bg-white/95 backdrop-blur">
+        <div className={`mx-auto flex ${width} flex-wrap items-center justify-between gap-2 px-4 ${laptop ? "py-1.5" : "py-2.5"}`}>
           <div className="flex items-center gap-2.5">
             <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-paytm-navy text-xs font-black text-paytm-cyan">
               SS
@@ -101,30 +123,11 @@ export default function App() {
         </div>
 
         {/* Surface Tabs */}
-        <div className="mx-auto flex max-w-6xl gap-1 overflow-x-auto px-4 pb-2">
-          {TABS.map((t) => {
-            const Icon = t.icon;
-            const active = activeTab === t.id;
-            return (
-              <button
-                key={t.id}
-                onClick={() => setActiveTab(t.id)}
-                className={`flex shrink-0 items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold transition ${
-                  active
-                    ? "bg-paytm-navy text-white shadow-sm"
-                    : "text-slate-600 hover:bg-slate-100"
-                }`}
-              >
-                <Icon className="h-3.5 w-3.5" />
-                {t.label}
-              </button>
-            );
-          })}
-        </div>
+        <div className={`mx-auto flex ${width} gap-1 overflow-x-auto px-4 ${laptop ? "pb-1.5" : "pb-2"}`}>{renderTabs()}</div>
       </header>
 
       {/* Main Content */}
-      <main className="mx-auto max-w-6xl px-4 pt-5">
+      <main className={`mx-auto w-full ${width} px-4 ${laptop ? "pb-6 pt-3 lg:min-h-0 lg:flex-1 lg:pb-3" : "pt-5"}`}>
         {activeTab === "vendor" && (
           <VendorView
             vendorId={vendorId}
@@ -138,6 +141,8 @@ export default function App() {
         {activeTab === "ops" && (
           <OperatorConsole vendorId={vendorId} health={health} summary={summary} onRefresh={refresh} onSelectVendor={setVendorId} />
         )}
+        {["consent", "payments", "roles"].includes(activeTab) && (
+          <div className="lg:h-full lg:overflow-y-auto lg:pr-1">
         {activeTab === "consent" && (
           <ConsentPartnerView
             vendorId={vendorId}
@@ -153,6 +158,8 @@ export default function App() {
           />
         )}
         {activeTab === "roles" && <RolesAndLabView vendorId={vendorId} />}
+          </div>
+        )}
       </main>
 
       {tourStep !== null && (

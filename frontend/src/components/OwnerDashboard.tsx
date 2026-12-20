@@ -43,10 +43,11 @@ const Spark: React.FC<{ values: number[]; color: string; w?: number; h?: number 
 };
 
 // ------------------------------------------------------------------ business list (left rail)
-export const BusinessList: React.FC<{ vendorId: string; onSelect?: (id: string) => void; refreshKey?: unknown }> = ({
+export const BusinessList: React.FC<{ vendorId: string; onSelect?: (id: string) => void; refreshKey?: unknown; className?: string }> = ({
   vendorId,
   onSelect,
   refreshKey,
+  className = "hidden w-64 shrink-0 md:block",
 }) => {
   const [rows, setRows] = useState<any[]>([]);
   useEffect(() => {
@@ -61,9 +62,9 @@ export const BusinessList: React.FC<{ vendorId: string; onSelect?: (id: string) 
   }, [refreshKey]);
 
   return (
-    <aside className="hidden w-64 shrink-0 md:block">
+    <aside className={className}>
       <p className="px-2 text-[11px] font-semibold uppercase tracking-wide text-slate-500">Businesses · {rows.length}</p>
-      <div className="mt-2 space-y-1">
+      <div className="mt-1.5 space-y-0.5">
         {rows.map((s, i) => {
           const v = s.vendor;
           const earned = series(s).map((d) => d.earned);
@@ -73,11 +74,11 @@ export const BusinessList: React.FC<{ vendorId: string; onSelect?: (id: string) 
             <button
               key={v.id}
               onClick={() => onSelect?.(v.id)}
-              className={`flex w-full items-center gap-2.5 rounded-xl px-2 py-2 text-left ${
+              className={`flex w-full items-center gap-2.5 rounded-xl px-2 py-1.5 text-left ${
                 v.id === vendorId ? "bg-paytm-light" : "hover:bg-slate-100"
               }`}
             >
-              <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white ${AVATAR[i % AVATAR.length]}`}>
+              <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white ${AVATAR[i % AVATAR.length]}`}>
                 {initials(v.name)}
               </span>
               <span className="min-w-0 flex-1">
@@ -104,20 +105,21 @@ export const ConsoleHeader: React.FC<{
   busy: boolean;
   onToggleAI: () => void;
   onReset: () => void;
-}> = ({ summary, trace, aiEnabled, busy, onToggleAI, onReset }) => {
+  showControls?: boolean;
+}> = ({ summary, trace, aiEnabled, busy, onToggleAI, onReset, showControls = true }) => {
   const v = summary?.vendor;
   if (!v) return null;
   const closedAt = summary?.latest_close ? clock(trace?.run?.ended_at || summary.latest_close.created_at) : "";
   return (
     <div className="flex flex-wrap items-end justify-between gap-3">
       <div>
-        <h2 className="text-2xl font-bold text-slate-900">{v.name}</h2>
+        <h2 className="text-xl font-bold text-slate-900">{v.name}</h2>
         <p className="text-sm text-slate-500">
           {v.stall_type} · {areaOf(v.cluster_id)} · {LANG_NAME[v.language] || v.language}
           {closedAt ? ` · closed ${closedAt}` : " · not closed yet"}
         </p>
       </div>
-      <div className="flex items-center gap-2 text-xs font-semibold">
+      {showControls && <div className="flex items-center gap-2 text-xs font-semibold">
         <button
           onClick={onToggleAI}
           disabled={busy}
@@ -128,7 +130,7 @@ export const ConsoleHeader: React.FC<{
         <button onClick={onReset} disabled={busy} className="rounded-full bg-slate-100 px-3 py-1.5 text-slate-700 hover:bg-slate-200">
           Reset demo
         </button>
-      </div>
+      </div>}
     </div>
   );
 };
@@ -142,9 +144,9 @@ const Kpi: React.FC<{ label: string; value: string; delta?: number | null; spark
   color,
   tone,
 }) => (
-  <div className="rounded-2xl border border-slate-200 bg-white p-4">
+  <div className="rounded-2xl border border-slate-200 bg-white px-4 py-3">
     <p className="text-xs text-slate-500">{label}</p>
-    <p className={`mt-1 text-2xl font-bold ${tone === "bad" ? "text-red-600" : "text-slate-900"}`}>{value}</p>
+    <p className={`mt-0.5 text-2xl font-bold ${tone === "bad" ? "text-red-600" : "text-slate-900"}`}>{value}</p>
     <div className="mt-1 flex items-end justify-between">
       {delta !== undefined && delta !== null ? (
         <span className={`text-xs font-semibold ${delta >= 0 ? "text-emerald-600" : "text-red-600"}`}>
@@ -205,8 +207,8 @@ export const Overview: React.FC<{ summary: any; trace: any; onOpenHow: () => voi
   const short = gap?.cash_gap_inr || 0;
 
   return (
-    <div className="space-y-4">
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+    <div className="space-y-3 lg:flex lg:h-full lg:flex-col lg:space-y-0 lg:gap-3">
+      <div className="grid shrink-0 grid-cols-2 gap-3 lg:grid-cols-4">
         <Kpi label="Earned" value={formatINR(today?.earned)} delta={today && prev ? today.earned - prev.earned : null} spark={days.map((d) => d.earned)} color="#2563eb" />
         <Kpi label="Cost" value={formatINR(today?.cost)} delta={today && prev ? today.cost - prev.cost : null} spark={days.map((d) => d.cost)} color="#f59e0b" />
         <Kpi label="Kept" value={formatINR(today?.kept)} delta={today && prev ? today.kept - prev.kept : null} spark={days.map((d) => d.kept)} color="#16a34a" />
@@ -217,8 +219,8 @@ export const Overview: React.FC<{ summary: any; trace: any; onOpenHow: () => voi
         )}
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-3">
-        <div className="space-y-4 lg:col-span-2">
+      <div className="grid gap-3 lg:min-h-0 lg:flex-1 lg:grid-cols-3">
+        <div className="space-y-3 lg:col-span-2 lg:min-h-0 lg:overflow-y-auto">
           <div className="rounded-2xl border border-slate-200 bg-white p-4">
             <p className="text-sm font-semibold text-slate-900">
               Earned vs cost <span className="font-normal text-slate-400">· last {days.length} days</span>
@@ -268,8 +270,8 @@ export const Overview: React.FC<{ summary: any; trace: any; onOpenHow: () => voi
           </div>
         </div>
 
-        <div>
-          <HowItHappened trace={trace} summary={summary} />
+        <div className="lg:flex lg:min-h-0 lg:flex-col">
+          <HowItHappened trace={trace} summary={summary} scroll />
           {trace && (
             <button onClick={onOpenHow} className="mt-2 px-1 text-xs font-semibold text-paytm-navy hover:underline">
               Full steps →
@@ -336,11 +338,11 @@ function describe(step: any): { title: string; detail?: string; tone: "ai" | "co
 
 const DOT = { ai: "bg-blue-600", code: "bg-emerald-600", warn: "bg-amber-500", bad: "bg-red-600" };
 
-export const HowItHappened: React.FC<{ trace: any; summary: any; full?: boolean }> = ({ trace, summary, full }) => {
+export const HowItHappened: React.FC<{ trace: any; summary: any; full?: boolean; scroll?: boolean }> = ({ trace, summary, full, scroll }) => {
   const close = summary?.latest_close;
   const steps = (trace?.steps || []).map((s: any) => ({ s, d: describe(s) })).filter((x: any) => x.d);
   return (
-    <div className="rounded-2xl border border-slate-200 bg-white p-4">
+    <div className={`rounded-2xl border border-slate-200 bg-white p-4 ${scroll ? "lg:min-h-0 lg:flex-1 lg:overflow-y-auto" : ""}`}>
       <p className="text-sm font-semibold text-slate-900">
         How it happened <span className="font-normal text-slate-400">· tonight's close</span>
       </p>
