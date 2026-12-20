@@ -15,6 +15,7 @@ import { AIInsightsPanel } from "./AIInsightsPanel";
 import { ProviderHealthPanel } from "./ProviderHealthPanel";
 import { formatINR, playSoundboxChime } from "../speech";
 import { ModelsBoard } from "./ModelsBoard";
+import { AgentsBoard } from "./AgentsBoard";
 import { ObservabilityBoard } from "./ObservabilityBoard";
 import { AnalyticsBoard } from "./AnalyticsBoard";
 import { BusinessList, Overview, HowItHappened, ConsoleHeader } from "./OwnerDashboard";
@@ -28,7 +29,7 @@ interface Props {
   onSelectVendor?: (id: string) => void;
 }
 
-type Tab = "overview" | "how" | "models" | "observability" | "analytics" | "hood";
+type Tab = "overview" | "how" | "agents" | "models" | "observability" | "analytics" | "hood";
 
 export const OperatorConsole: React.FC<Props> = ({ vendorId, health, summary, onRefresh, onSelectVendor }) => {
   const [tab, setTab] = useState<Tab>("overview");
@@ -161,6 +162,7 @@ export const OperatorConsole: React.FC<Props> = ({ vendorId, health, summary, on
           {([
             ["overview", "Overview"],
             ["how", "How it happened"],
+            ["agents", "Agents"],
             ["models", "Models"],
             ["observability", "Observability"],
             ["analytics", "Analytics"],
@@ -183,6 +185,7 @@ export const OperatorConsole: React.FC<Props> = ({ vendorId, health, summary, on
         <div className={`lg:min-h-0 lg:flex-1 ${tab === "overview" ? "" : "lg:overflow-y-auto lg:pr-1"}`}>
         {tab === "overview" && <Overview summary={summary} trace={activeTrace} onOpenHow={() => setTab("how")} />}
         {tab === "how" && <HowItHappened trace={activeTrace} summary={summary} full />}
+        {tab === "agents" && <AgentsBoard />}
         {tab === "models" && <ModelsBoard />}
         {tab === "observability" && <ObservabilityBoard />}
         {tab === "analytics" && <AnalyticsBoard />}

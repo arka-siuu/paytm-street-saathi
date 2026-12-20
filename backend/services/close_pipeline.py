@@ -577,6 +577,14 @@ def _run_voice_close(
     outcome = "asked" if extraction.needs_followup else "done"
     finish_run(conn, run_id, outcome=outcome, total_cost_inr=round(total_cost, 6), close_id=close_id)
 
+    # Live agent: re-run the opportunity agents for this stall on its fresh numbers. Never blocks a close.
+    try:
+        from backend.services import opportunity_agents
+
+        opportunity_agents.run_for_vendor(conn, vendor_id, c_date, trigger="after_close")
+    except Exception:  # noqa: BLE001
+        pass
+
     row = conn.execute("SELECT * FROM voice_closes WHERE id = ?", (close_id,)).fetchone()
     return {
         **_hydrate_close_row(row),

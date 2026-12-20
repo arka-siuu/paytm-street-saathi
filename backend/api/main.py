@@ -77,6 +77,12 @@ def _startup() -> None:
         from backend.services import forecast_agent as _fa
 
         _fa.ensure_tables(conn)
+        from backend.services import opportunity_agents as _oa
+
+        _oa.ensure_tables(conn)
+    from backend.services import opportunity_agents as _oa_live
+
+    _oa_live.start_live_agent()
 
 
 # ---- Request Schemas ----
@@ -639,12 +645,13 @@ def simulate_settlement_webhook(req: SettlementWebhookRequest) -> dict[str, Any]
 # ---- Operator Console ("AI Brain" Traces & Cost Meter) ----
 
 @app.get("/api/ops/traces")
-def get_ops_traces(vendor_id: str | None = None, limit: int = 20) -> list[dict[str, Any]]:
+def get_ops_traces(vendor_id: str | None = None, limit: int = 20, include_agents: bool = False) -> list[dict[str, Any]]:
     with get_conn() as conn:
         if vendor_id:
-            return list_vendor_runs(conn, vendor_id, limit=limit)
+            return list_vendor_runs(conn, vendor_id, limit=limit, include_agents=include_agents)
         rows = conn.execute(
-            "SELECT * FROM agent_runs ORDER BY started_at DESC LIMIT ?", (limit,)
+            "SELECT * FROM agent_runs WHERE (? OR trigger_type NOT LIKE 'opportunity_agents%') ORDER BY started_at DESC LIMIT ?",
+            (int(include_agents), limit),
         ).fetchall()
         result = []
         for r in rows:
@@ -699,6 +706,40 @@ def ops_forecast_calibration(vendor_id: str | None = None) -> dict[str, Any]:
             ).fetchone()
             out["latest"] = dict(row) if row else None
         return out
+
+
+@app.get("/api/agents/board")
+def agents_board() -> dict[str, Any]:
+    """Opportunity agents: recommendations with their checks, cash-flow scores and last runs."""
+    from backend.services import opportunity_agents
+
+    with get_conn() as conn:
+        return opportunity_agents.board(conn)
+
+
+@app.post("/api/agents/run")
+def agents_run(vendor_id: str | None = None) -> dict[str, Any]:
+    """Run the planner -> builder -> scorer -> recommender -> checker agents now."""
+    from backend.services import opportunity_agents
+
+    with get_conn() as conn:
+        if vendor_id:
+            return opportunity_agents.run_for_vendor(conn, vendor_id, trigger="on_demand")
+        return opportunity_agents.sweep(conn, trigger="on_demand")
+
+
+class RecStatusRequest(BaseModel):
+    status: str = Field(..., pattern="^(done|dismissed)$")
+
+
+@app.post("/api/agents/recommendations/{rec_id}")
+def agents_rec_status(rec_id: str, req: RecStatusRequest) -> dict[str, Any]:
+    from backend.services import opportunity_agents
+
+    with get_conn() as conn:
+        if not opportunity_agents.set_status(conn, rec_id, req.status):
+            raise HTTPException(status_code=404, detail="Recommendation not found")
+        return {"id": rec_id, "status": req.status}
 
 
 @app.get("/api/ops/model-board")

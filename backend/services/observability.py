@@ -27,6 +27,11 @@ GUARD_LABELS = {
     "live_extraction": "Understood by a live model (not the offline parser)",
     "ai_wording_accepted": "AI wording used (else checked template)",
     "no_followup_needed": "Closed without a follow-up question",
+    "agent_check_evidence": "Enough days of evidence",
+    "agent_check_numbers_traceable": "Every number traced to the ledger",
+    "agent_check_wording": "No approval or guarantee wording",
+    "agent_check_not_repeated": "Not a repeat of a handled one",
+    "agent_check_consent": "Vendor consent to share (else: ask first)",
 }
 
 
@@ -102,6 +107,7 @@ def board(window: str = "all") -> dict[str, Any]:
         "http": dict(sorted(http.items(), key=lambda kv: -kv[1]["count"])[:12]),
         "guardrails": guards,
         "guardrails_offline": guards_offline,
+        "agent_checks": _guardrails(since, "agents"),
         "fallbacks": _fallbacks(since),
         "evals": {
             "benchmark_offline": _read_json("benchmark_fallback_local.json"),

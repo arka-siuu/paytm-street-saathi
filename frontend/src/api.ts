@@ -53,6 +53,10 @@ export const api = {
   ageIntents: (vendorId: string, days = 3) =>
     request<any>(`/api/demo/intents/age?vendor_id=${vendorId}&days=${days}`, { method: "POST" }),
   modelBoard: () => request<any>("/api/ops/model-board"),
+  agentsBoard: () => request<any>("/api/agents/board"),
+  runAgents: () => request<any>("/api/agents/run", { method: "POST" }),
+  setRecommendation: (id: string, status: "done" | "dismissed") =>
+    request<any>(`/api/agents/recommendations/${id}`, { method: "POST", body: JSON.stringify({ status }) }),
   forecastCalibration: (vendorId?: string) => request<any>(`/api/ops/forecast-calibration${vendorId ? `?vendor_id=${vendorId}` : ""}`),
   observability: (window = "all") => request<any>(`/api/ops/observability?window=${window}`),
   zoneAnalytics: () => request<any>("/api/analytics/zones"),

@@ -204,8 +204,8 @@ export const ObservabilityBoard: React.FC = () => {
         </div>
       )}
 
-      <div className="grid gap-4 lg:grid-cols-3">
-        <Card title="End-to-end close" sub="server side, whole pipeline">
+      <div className="grid gap-4 lg:grid-cols-2 xl:grid-cols-4">
+        <Card title="Pipeline and agents" sub="server side, per close or agent step">
           <div className="space-y-3">
             {Object.entries(b.spans).map(([k, s]: [string, any]) => (
               <div key={k}>
@@ -222,6 +222,12 @@ export const ObservabilityBoard: React.FC = () => {
             ))}
             <div className="mt-2 flex justify-between border-t border-slate-100 pt-2"><span className="text-slate-700">Calls that needed a retry or fallback</span><span className="font-semibold">{b.fallbacks.retry_attempts}</span></div>
             <div className="flex justify-between"><span className="text-slate-700">…and were saved by it</span><span className="font-semibold text-emerald-700">{b.fallbacks.saved_by_fallback}</span></div>
+          </div>
+        </Card>
+        <Card title="Agent checker · every recommendation">
+          <div className="space-y-2.5">
+            {(b.agent_checks || []).length ? b.agent_checks.map((g: any) => <Score key={g.name} label={`${g.label} (${g.passed}/${g.total})`} v={g.pass_pct} max={100} suffix="%" />)
+              : <p className="text-sm text-slate-400">No agent runs yet</p>}
           </div>
         </Card>
         <Card title="Guardrails · live closes">

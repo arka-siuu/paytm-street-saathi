@@ -133,10 +133,11 @@ def get_run_trace(conn: sqlite3.Connection, run_id: str) -> dict[str, Any] | Non
     }
 
 
-def list_vendor_runs(conn: sqlite3.Connection, vendor_id: str, limit: int = 20) -> list[dict[str, Any]]:
+def list_vendor_runs(conn: sqlite3.Connection, vendor_id: str, limit: int = 20, include_agents: bool = False) -> list[dict[str, Any]]:
+    """Close runs for a vendor (newest first). Opportunity-agent sweeps have their own tab unless asked for."""
     rows = conn.execute(
-        "SELECT * FROM agent_runs WHERE vendor_id = ? ORDER BY started_at DESC LIMIT ?",
-        (vendor_id, limit),
+        "SELECT * FROM agent_runs WHERE vendor_id = ? AND (? OR trigger_type NOT LIKE 'opportunity_agents%') ORDER BY started_at DESC LIMIT ?",
+        (vendor_id, int(include_agents), limit),
     ).fetchall()
     result = []
     for r in rows:

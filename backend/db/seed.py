@@ -102,6 +102,7 @@ PERSONAS: list[dict[str, Any]] = [
         "base_purchase": 1700,
         "missed_last_2_days": False,
         "sales_dip_recent": False,
+        "sales_trend_pct_per_day": 1.2,  # rising business: cash-flow score climbs
         "grant_initial_ledger_consent": True,
         "counterparties": [
             ("cp_farid_meat", "Deccan Fresh Poultry", "supplier", "deccanpoultry@paytm", 1200, 2),
@@ -220,6 +221,11 @@ def seed_database(db_path: Path | None = None, reset: bool = False, reference_da
                 digital_amt = max(200, p["base_digital"] + (delta // 2))
                 purchase_amt = max(250, p["base_purchase"] + ((days_ago * 41) % 180) - 60)
 
+                trend = p.get("sales_trend_pct_per_day", 0)
+                if trend:  # older days were lower: the business has been growing
+                    cash_amt = int(cash_amt * (1 - trend * days_ago / 100))
+                    digital_amt = int(digital_amt * (1 - trend * days_ago / 100))
+
                 if p["sales_dip_recent"] and days_ago <= 7:
                     cash_amt = int(cash_amt * 0.55)
                     digital_amt = int(digital_amt * 0.60)
@@ -303,6 +309,22 @@ def seed_database(db_path: Path | None = None, reset: bool = False, reference_da
 
         _intents.seed_demo(conn, today)
 
+        # Money customers owe Farid (spoken "owed" dues), and a mock micro-cover Selvi already holds.
+        for k, (days_ago, who, amt) in enumerate([(4, "canteen order customer", 450), (2, "office tiffin customer", 300)]):
+            conn.execute(
+                """INSERT INTO ledger_entries (id, vendor_id, close_id, entry_date, entry_type, mode, item_or_counterparty, amount_inr, direction, source, confidence, is_authoritative, created_at)
+                   VALUES (?, 'vendor_farid', NULL, ?, 'due', NULL, ?, ?, 'owed', 'spoken', 0.9, 1, ?)""",
+                (f"le_owed_farid_{k}", (today - timedelta(days=days_ago)).isoformat(), who, amt, now_iso),
+            )
+        from backend.services import opportunity_agents as _oa
+
+        _oa.ensure_tables(conn)
+        conn.execute(
+            "INSERT INTO vendor_covers (id, vendor_id, insurer_id, insurer_name, cover, covers_json, since, is_mock) VALUES (?, ?, ?, ?, ?, ?, ?, 1)",
+            ("cover_selvi_monsoon", "vendor_selvi", "partner_suraksha_ins", "Suraksha Stall Micro-Insurance (Mock Partner)",
+             "Monsoon & Equipment Micro-Cover (mock)", json.dumps(["monsoon_sales_loss", "equipment"]), (today - timedelta(days=60)).isoformat()),
+        )
+
         # Forecast agent: walk forward through each stall's 14 days so calibration exists from day one.
         from backend.services import forecast_agent as _fa
 
@@ -356,6 +378,9 @@ def seed_database(db_path: Path | None = None, reset: bool = False, reference_da
                 """,
                 (*offer, now_iso),
             )
+
+        # First sweep of the opportunity agents so the Agents tab has evidence and history from the start.
+        _oa.sweep(conn, trigger="seed", as_of=(today - timedelta(days=1)).isoformat())
 
     return {
         "status": "seeded",

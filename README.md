@@ -27,6 +27,24 @@ The forecast agent is scored on outcomes, not assumed right. Each forecast is st
 
 Credit is never decided here. Partner offers are mock, consent-gated, and the partner decides. The agent's numbers are not shared without the vendor's consent.
 
+## Opportunity agents (Operator Console → Agents)
+
+Five deterministic agents run after every close and on a timer (`LIVE_AGENT_INTERVAL_S`, default 600 s). Each step is in the audit trace and in Observability (step timing and checker pass rates):
+
+| Agent | Does |
+|---|---|
+| Planner | Decides which checks a stall needs. It skips stalls without ledger consent or with under 7 days of records. |
+| Builder | Builds the evidence from the ledger and Paytm settlements: growth, steadiness, record days, Paytm share, margin, dues, UPI transaction counts, money owed to the vendor. |
+| Scorer | Calculates the **Saathi cash-flow score** (0–100) from six fixed parts. It rises when a business grows steadily, keeps records and leaves a Paytm trail. It is not a bureau score and not a credit decision. |
+| Recommender | Applies fixed rules to find good borrowers that a bureau-only check would miss, rising scores, customers to win back, insurance claim evidence, and money customers owe the vendor. |
+| Checker | Passes a recommendation only if it has enough evidence, every number is traceable, it has no approval or guarantee wording, and it isn't a repeat. Credit and claim recommendations need the vendor's consent first, and the partner or insurer decides. |
+
+Demo stories from the seeded history:
+- **Farid:** rising business, score 81 → 90. Good borrower; ₹750 owed to him.
+- **Selvi:** falling, score 72 → 64. 29% fewer Paytm customers, so a win-back cashback; claim evidence for her micro-cover.
+- **Ramesh:** steady at about 85.
+- **Lakshmi:** skipped until she consents.
+
 ## Models and fallbacks
 
 Each close tries, in order:
