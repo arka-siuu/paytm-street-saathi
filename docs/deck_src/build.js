@@ -282,29 +282,32 @@ const img = (f) => path.join(IMG, f);
   });
   s.addNotes("Street Saathi records, suggests and refers; regulated partners decide. Data follows DPDP: purpose-bound spoken consent, revocable, audio deleted after transcription. Credit follows RBI Digital Lending Directions 2025: the partner decides and issues the KFS. Payments need the vendor's UPI PIN.");
 
-  // =============== 9. The change it creates ===============
+  // =============== 9. Paytm's opportunity: agents that find credit, customers and claims ===============
   s = pres.addSlide({ masterName: "LIGHT_TITLE", sectionTitle: "Compliance and business" });
-  T(s, "The change it creates, and how Paytm earns");
-  const who = [
-    [I.store, "For the vendor", ["Knows real profit, daily", "Catches payment mismatches", "Gets time back at closing"], C.accent2],
-    [I.wallet, "For Paytm", ["A daily reason to keep the Soundbox", "Supplier payments move onto Paytm", "Consented records for partner credit"], C.accent1],
-    [I.bank, "For lenders and insurers", ["See the whole stall, not half", "Only what the vendor chose to share"], C.accent3],
+  T(s, "Agents find who Paytm can lend to and win back");
+  // Real screens from the Operator Console → Agents tab (demo data).
+  const shot = (f, x, y, w, alt) => {
+    const m = { ss_score: [880, 970], ss_borrower: [1333, 324], ss_winback: [1333, 284] }[f];
+    const h = w * (m[1] / m[0]);
+    s.addShape(pres.shapes.ROUNDED_RECTANGLE, { x: x - 0.05, y: y - 0.05, w: w + 0.1, h: h + 0.1, rectRadius: 0.08, fill: { color: "FFFFFF" }, line: { color: "D1E1F1", width: 1 } });
+    s.addImage({ path: img(f + ".png"), x, y, w, h, altText: alt });
+    return h;
+  };
+  shot("ss_score", 0.65, 1.4, 4.45, "Saathi cash-flow score per stall with weekly trend, and Farid's score broken into six parts");
+  const hb = shot("ss_borrower", 5.55, 1.4, 7.15, "Agent recommendation: good borrower a bureau-only check would miss, ask vendor for consent, partner decides");
+  shot("ss_winback", 5.55, 1.4 + hb + 0.3, 7.15, "Agent recommendation: Paytm customers down 29 percent, offer a small cashback to bring them back");
+  const opp = [
+    ["34%", "of Paytm's revenue is lending and insurance distribution (Q2 FY27)"],
+    ["81 → 90", "Farid's cash-flow score in a week, as his sales grew"],
+    ["0", "approvals by the app: the vendor consents, the partner decides"],
   ];
-  who.forEach(([ic, h, pts, col], i) => {
-    const y = 1.45 + i * 1.8;
-    card(s, 0.6, y, 6.6, 1.6);
-    circleIcon(s, ic, 0.85, y + 0.42, 0.75, col);
-    s.addText(h, { isTextBox: true, x: 1.85, y: y + 0.15, w: 5.2, h: 0.4, fontSize: 18, bold: true, color: C.text2, margin: 0 });
-    s.addText(pts.map((p, k) => ({ text: p, options: { bullet: true, breakLine: k < pts.length - 1 } })), { isTextBox: true, x: 1.85, y: y + 0.55, w: 5.2, h: 1.0, fontSize: 14, color: C.text1, margin: 0, paraSpaceAfter: 2 });
+  opp.forEach(([big, txt], i) => {
+    const x = 5.55 + i * 2.43;
+    card(s, x, 5.3, 2.28, 1.5);
+    s.addText(big, { isTextBox: true, x: x + 0.15, y: 5.38, w: 2.0, h: 0.55, fontSize: 24, bold: true, color: C.text2, margin: 0 });
+    s.addText(txt, { isTextBox: true, x: x + 0.15, y: 5.95, w: 2.0, h: 0.8, fontSize: 12, color: C.text1, margin: 0, valign: "top" });
   });
-  s.addChart(pres.charts.PIE, [{ name: "Paytm revenue, Q2 FY27", labels: ["Payment services", "Financial services distribution", "Other"], values: [1434, 912, 302] }], {
-    x: 7.5, y: 1.3, w: 5.3, h: 4.6, chartColors: [HEX.accent6, HEX.accent3, HEX.accent5], showPercent: true, showValue: false,
-    showLegend: true, legendPos: "b", legendFontSize: 12, legendFontFace: "+mn-lt", legendColor: HEX.dk1,
-    dataLabelColor: HEX.dk1, dataLabelFontSize: 14, dataLabelFontFace: "+mn-lt", dataLabelFontBold: true,
-    showTitle: true, title: "Where Paytm's revenue comes from (Q2 FY27)", titleFontSize: 14, titleFontFace: "+mn-lt", titleColor: HEX.dk2,
-  });
-  s.addText("Lending and insurance distribution is already a third of Paytm's revenue. A reconciled record of the whole stall is what those partners need. Source: Paytm Q2 FY27 results via Entrackr.", { isTextBox: true, x: 7.6, y: 5.95, w: 5.1, h: 0.85, fontSize: 12, italic: true, color: C.accent5, margin: 0 });
-  s.addNotes("The change for each side. Vendors know their profit and get time back. Paytm gets a daily habit on the Soundbox, supplier payments, and consented records for its partners. Financial services distribution was 912 crore of 2,648 crore revenue in Q2 FY27.");
+  s.addNotes("Five rule-based agents (planner, builder, scorer, recommender, checker) run after every close. The Saathi cash-flow score rises with steady growth, daily records and a Paytm trail: Farid went from 81 to 90 in a week as his sales grew. They surface good borrowers a bureau-only check would miss, customers to win back with a small cashback, claim evidence and money owed. Every recommendation passes a checker; credit and claims need the vendor's consent and the partner decides. Lending and insurance distribution is about a third of Paytm's revenue (912 of 2,648 crore in Q2 FY27).");
 
   // =============== 10. Pilot and ask ===============
   pres.addSection({ title: "Pilot" });
