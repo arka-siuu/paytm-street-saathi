@@ -902,17 +902,6 @@ function PresenterPanel({ vendorId, summary, clips, lastRun, error, busy, onClip
         </div>
       </div>
 
-      {/* Real Ground-Level Field Connection Strip */}
-      <div className="overflow-hidden rounded-xl border border-slate-200 bg-slate-50">
-        <div className="flex items-center gap-2 p-2">
-          <img src="/field/visit-5.jpg" alt="Bengaluru chaat cart with Paytm QR" className="h-14 w-14 shrink-0 rounded-lg object-cover" />
-          <div className="text-[11px] leading-snug">
-            <p className="font-extrabold text-paytm-navy">Bengaluru Field Grounding</p>
-            <p className="text-slate-600">Tested live at 12 real carts with Paytm QR already on the stall (10 tried voice close).</p>
-          </div>
-        </div>
-      </div>
-
       {lastRun && (
         <div className="rounded-lg bg-slate-50 p-2 text-xs text-slate-700">
           <p className="font-bold">Last close</p>
