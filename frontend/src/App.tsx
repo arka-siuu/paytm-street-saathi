@@ -1,10 +1,9 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { Award, Compass, Cpu, Flame, IndianRupee, Network, ShieldCheck, Smartphone, Users } from "lucide-react";
+import { Award, Cpu, Flame, IndianRupee, Network, ShieldCheck, Smartphone, Users } from "lucide-react";
 import { api } from "./api";
 import { CommunityGraphView } from "./components/CommunityGraphView";
 import { ConsentPartnerView } from "./components/ConsentPartnerView";
-import { FieldHeroBanner } from "./components/FieldHeroBanner";
-import { GuidedTour, TOUR_STEPS } from "./components/GuidedTour";
+import { JudgeOverview } from "./components/JudgeOverview";
 import { OperatorConsole } from "./components/OperatorConsole";
 import { PaymentsView } from "./components/PaymentsView";
 import { RolesAndLabView } from "./components/RolesAndLabView";
@@ -12,31 +11,23 @@ import { SurvivalArena } from "./components/SurvivalArena";
 import { VendorView } from "./components/VendorView";
 
 const TABS = [
-  { id: "vendor", label: "Vendor Phone", icon: Smartphone },
-  { id: "arena", label: "Boxing Ring Arena", icon: Flame },
-  { id: "community", label: "Community Graph & Field", icon: Network },
-  { id: "ops", label: "Operator Console (AI Brain)", icon: Cpu },
+  { id: "vendor", label: "Vendor Screen", icon: Smartphone },
+  { id: "arena", label: "Survival Arena", icon: Flame },
+  { id: "community", label: "Community Graph", icon: Network },
+  { id: "ops", label: "Operator Console", icon: Cpu },
   { id: "consent", label: "Consent & Partner", icon: ShieldCheck },
   { id: "payments", label: "Payments", icon: IndianRupee },
   { id: "roles", label: "Roles", icon: Users },
 ];
 
-const JUDGE_BEATS = [
-  { num: "01", time: "0:00–0:30", label: "Voice Close + Shock", tab: "vendor" },
-  { num: "02", time: "0:30–1:10", label: "Boxing Ring Arena", tab: "arena" },
-  { num: "03", time: "1:10–1:35", label: "Community Graph & Field", tab: "community" },
-  { num: "04", time: "1:35–2:00", label: "AI Brain & AI-Off", tab: "ops" },
-];
-
 export default function App() {
   const [activeTab, setActiveTab] = useState(() => (typeof window !== "undefined" && window.location.hash.slice(1)) || "vendor");
-  const [judgeView, setJudgeView] = useState<boolean>(true);
+  const [judgeView, setJudgeView] = useState<boolean>(false); // OFF by default: clean functional prototype first!
   const [vendors, setVendors] = useState<any[]>([]);
   const [vendorId, setVendorId] = useState("vendor_ramesh");
   const [summary, setSummary] = useState<any>(null);
   const [health, setHealth] = useState<any>(null);
   const [clips, setClips] = useState<any[]>([]);
-  const [tourStep, setTourStep] = useState<number | null>(null);
   const [arenaCustomShock, setArenaCustomShock] = useState<any | null>(null);
 
   const refresh = useCallback(async () => {
@@ -60,102 +51,62 @@ export default function App() {
     refresh();
   }, [refresh]);
 
-  const handleTourStep = (nextIdx: number) => {
-    setJudgeView(true);
-    setTourStep(nextIdx);
-    const step = TOUR_STEPS[nextIdx];
-    if (step) setActiveTab(step.tab);
-  };
-
-  const handleToggleJudgeView = () => {
-    setJudgeView((prev) => {
-      const next = !prev;
-      if (!next) {
-        // Flipping Judge View OFF switches cleanly to the pure real-vendor phone screen!
-        setActiveTab("vendor");
-        setTourStep(null);
-      }
-      return next;
-    });
+  const handleOpenFromJudge = (tab: string) => {
+    setJudgeView(false);
+    setActiveTab(tab);
   };
 
   const handleSimulateSituation = (customShock: any) => {
-    setJudgeView(true);
+    setJudgeView(false);
     setArenaCustomShock(customShock);
     setActiveTab("arena");
   };
 
-  const renderTabs = () =>
-    TABS.map((t) => {
-      const Icon = t.icon;
-      const active = activeTab === t.id;
-      return (
-        <button
-          key={t.id}
-          onClick={() => setActiveTab(t.id)}
-          className={`flex shrink-0 items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold transition ${
-            active ? "tab-active bg-paytm-navy text-white shadow-sm" : "text-slate-600 hover:bg-white/70"
-          }`}
-        >
-          <Icon className="h-3.5 w-3.5" />
-          {t.label}
-        </button>
-      );
-    });
-
-  // Laptop surfaces (everything except the vendor's phone) fill one screen with no page scroll.
-  const laptop = judgeView && activeTab !== "vendor";
+  const laptop = judgeView || activeTab !== "vendor";
   const width = laptop ? "max-w-[1680px]" : "max-w-6xl";
 
   return (
     <div className={laptop ? "theme-detect min-h-screen lg:flex lg:h-screen lg:flex-col lg:overflow-hidden" : "min-h-screen bg-slate-100"}>
-      {/* Top Demo Navigation Bar */}
+      {/* Clean Single Header Bar */}
       <header className="sticky top-0 z-20 shrink-0 border-b border-slate-200 bg-white/95 backdrop-blur">
-        <div className={`mx-auto flex ${width} flex-wrap items-center justify-between gap-2 px-4 ${laptop ? "py-1.5" : "py-2"}`}>
+        <div className={`mx-auto flex ${width} flex-wrap items-center justify-between gap-2 px-4 ${laptop ? "py-1.5" : "py-2.5"}`}>
           <div className="flex items-center gap-2.5">
             <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-paytm-navy text-xs font-black text-paytm-cyan">
               SS
             </div>
             <div>
               <h1 className="text-sm font-extrabold text-paytm-navy">Paytm Street Saathi</h1>
-              <p className="text-[10px] font-medium text-slate-500">
-                Team Bosonic String Theory · Build for India AI Hackathon
-              </p>
+              <p className="text-[10px] font-medium text-slate-500">Team Bosonic String Theory</p>
             </div>
           </div>
 
-          {/* PROMINENT HIGHLIGHTED 2-MIN JUDGE VIEW ON/OFF TOGGLE + Persona Switcher */}
           <div className="flex flex-wrap items-center gap-2">
+            {/* Highly Visible 2-Min Judge View ON/OFF Toggle (OFF by default so clean prototype loads first) */}
             <button
-              onClick={handleToggleJudgeView}
+              onClick={() => setJudgeView((v) => !v)}
               role="switch"
               aria-checked={judgeView}
-              className={`group flex items-center gap-2 rounded-full px-3 py-1.5 text-xs font-black shadow-md transition-all active:scale-95 ${
+              className={`flex items-center gap-2.5 rounded-full px-4 py-2 text-sm font-black tracking-tight shadow-md transition active:scale-95 ${
                 judgeView
-                  ? "bg-gradient-to-r from-amber-400 via-yellow-300 to-amber-400 text-slate-950 ring-2 ring-amber-500/70"
-                  : "bg-slate-900 text-white ring-2 ring-paytm-cyan"
+                  ? "bg-paytm-navy text-white ring-2 ring-amber-400 shadow-amber-300/40"
+                  : "bg-gradient-to-r from-amber-400 via-yellow-300 to-amber-400 text-slate-950 ring-2 ring-paytm-navy hover:brightness-105"
               }`}
-              title="Toggle between 2-Minute Judge Showcase and Pure Vendor User View"
+              title="Open 2-Minute Judge User Story Walkthrough"
             >
-              <Award className={`h-4 w-4 ${judgeView ? "text-paytm-navy" : "text-amber-300"}`} />
-              <span>{judgeView ? "2-Min Judge View: ON" : "Vendor User View (Switch to Judge View)"}</span>
+              <span className="relative flex h-2.5 w-2.5">
+                <span className={`absolute inline-flex h-full w-full animate-ping rounded-full opacity-75 ${judgeView ? "bg-amber-300" : "bg-paytm-navy"}`} />
+                <span className={`relative inline-flex h-2.5 w-2.5 rounded-full ${judgeView ? "bg-amber-400" : "bg-paytm-navy"}`} />
+              </span>
+              <Award className={`h-4 w-4 ${judgeView ? "text-amber-300" : "text-paytm-navy"}`} />
+              <span>{judgeView ? "2-Min Judge Story: ON" : "2-Min Judge View"}</span>
               <span
                 className={`inline-flex h-5 w-9 items-center rounded-full p-0.5 transition ${
-                  judgeView ? "bg-paytm-navy justify-end" : "bg-slate-600 justify-start"
+                  judgeView ? "bg-amber-400 justify-end" : "bg-paytm-navy justify-start"
                 }`}
               >
                 <span className="h-4 w-4 rounded-full bg-white shadow" />
               </span>
             </button>
-
-            {judgeView && (
-              <button
-                onClick={() => handleTourStep(0)}
-                className="flex items-center gap-1 rounded-lg bg-paytm-light px-2.5 py-1.5 text-xs font-extrabold text-paytm-navy ring-1 ring-paytm-cyan/40 hover:bg-sky-100"
-              >
-                <Compass className="h-3.5 w-3.5" /> Guided Script
-              </button>
-            )}
 
             <select
               value={vendorId}
@@ -178,102 +129,77 @@ export default function App() {
           </div>
         </div>
 
-        {/* 2-MINUTE JUDGE STAGE BEAT BAR (Only when Judge View is ON) */}
-        {judgeView && (
-          <div className="border-t border-amber-200/70 bg-gradient-to-r from-amber-50 via-sky-50 to-amber-50">
-            <div className={`mx-auto flex ${width} flex-wrap items-center justify-between gap-2 px-4 py-1.5`}>
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="text-[10px] font-black uppercase tracking-wider text-paytm-navy">2-Min Pitch Flow:</span>
-                {JUDGE_BEATS.map((b) => {
-                  const active = activeTab === b.tab;
-                  return (
-                    <button
-                      key={b.num}
-                      onClick={() => setActiveTab(b.tab)}
-                      className={`flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-extrabold transition ${
-                        active
-                          ? "bg-paytm-navy text-white shadow ring-2 ring-amber-400"
-                          : "bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-sky-100"
-                      }`}
-                    >
-                      <span className={`font-mono text-[10px] ${active ? "text-amber-300" : "text-sky-700"}`}>{b.num}</span>
-                      <span>{b.label}</span>
-                      <span className={`hidden font-mono text-[9px] sm:inline ${active ? "text-sky-200" : "text-slate-400"}`}>
-                        {b.time}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-              <div className="flex gap-1 overflow-x-auto">{renderTabs()}</div>
-            </div>
+        {/* Surface Tabs (hidden only when Judge Overview screen is active) */}
+        {!judgeView && (
+          <div className={`mx-auto flex ${width} gap-1 overflow-x-auto px-4 ${laptop ? "pb-1.5" : "pb-2"}`}>
+            {TABS.map((t) => {
+              const Icon = t.icon;
+              const active = activeTab === t.id;
+              return (
+                <button
+                  key={t.id}
+                  onClick={() => setActiveTab(t.id)}
+                  className={`flex shrink-0 items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold transition ${
+                    active ? "tab-active bg-paytm-navy text-white shadow-sm" : "text-slate-600 hover:bg-white/70"
+                  }`}
+                >
+                  <Icon className="h-3.5 w-3.5" />
+                  {t.label}
+                </button>
+              );
+            })}
           </div>
         )}
       </header>
 
       {/* Main Content */}
-      <main className={`mx-auto w-full ${width} px-4 ${laptop ? "pb-6 pt-3 lg:min-h-0 lg:flex-1 lg:pb-3" : "pt-4"}`}>
-        {/* HERO HIGHLIGHT: Real Bengaluru Field Photos & Merchant Suggestions (shown prominently on Vendor tab in Judge View!) */}
-        {judgeView && activeTab === "vendor" && <FieldHeroBanner onJumpToTab={setActiveTab} />}
-
-        {/* Pure User View subtle cue when Judge View is OFF */}
-        {!judgeView && (
-          <div className="mx-auto mb-3 flex max-w-md items-center justify-between rounded-xl bg-white px-3.5 py-2 text-xs shadow-sm ring-1 ring-slate-200">
-            <span className="font-bold text-slate-700">Pure Street-Vendor Phone View (Zero Demo Clutter)</span>
-            <button onClick={handleToggleJudgeView} className="font-extrabold text-paytm-navy underline">
-              Judge View →
-            </button>
-          </div>
-        )}
-
-        {activeTab === "vendor" && (
-          <VendorView
-            vendorId={vendorId}
-            summary={summary}
-            clips={clips}
-            onRefresh={refresh}
-            onJumpToTab={setActiveTab}
-            onSimulateSituation={handleSimulateSituation}
-            judgeView={judgeView}
-          />
-        )}
-        {judgeView && activeTab === "arena" && <SurvivalArena initialCustomShock={arenaCustomShock} />}
-        {judgeView && activeTab === "community" && (
-          <div className="lg:h-full lg:overflow-y-auto lg:pr-1">
-            <CommunityGraphView vendorId={vendorId} onJumpToTab={setActiveTab} />
-          </div>
-        )}
-        {judgeView && activeTab === "ops" && (
-          <OperatorConsole vendorId={vendorId} health={health} summary={summary} onRefresh={refresh} onSelectVendor={setVendorId} />
-        )}
-        {judgeView && ["consent", "payments", "roles"].includes(activeTab) && (
-          <div className="lg:h-full lg:overflow-y-auto lg:pr-1">
-            {activeTab === "consent" && (
-              <ConsentPartnerView
+      <main className={`mx-auto w-full ${width} px-4 ${laptop ? "pb-6 pt-3 lg:min-h-0 lg:flex-1 lg:pb-3" : "pt-5"}`}>
+        {judgeView ? (
+          <JudgeOverview onOpenFeature={handleOpenFromJudge} />
+        ) : (
+          <>
+            {activeTab === "vendor" && (
+              <VendorView
                 vendorId={vendorId}
-                vendorLanguage={summary?.vendor?.language || "hi"}
+                summary={summary}
+                clips={clips}
                 onRefresh={refresh}
+                onJumpToTab={setActiveTab}
+                onSimulateSituation={handleSimulateSituation}
+                judgeView={true}
               />
             )}
-            {activeTab === "payments" && (
-              <PaymentsView
-                vendorId={vendorId}
-                counterparties={summary?.counterparties || []}
-                onRefresh={refresh}
-              />
+            {activeTab === "arena" && <SurvivalArena initialCustomShock={arenaCustomShock} />}
+            {activeTab === "community" && (
+              <div className="lg:h-full lg:overflow-y-auto lg:pr-1">
+                <CommunityGraphView vendorId={vendorId} />
+              </div>
             )}
-            {activeTab === "roles" && <RolesAndLabView vendorId={vendorId} />}
-          </div>
+            {activeTab === "ops" && (
+              <OperatorConsole vendorId={vendorId} health={health} summary={summary} onRefresh={refresh} onSelectVendor={setVendorId} />
+            )}
+            {["consent", "payments", "roles"].includes(activeTab) && (
+              <div className="lg:h-full lg:overflow-y-auto lg:pr-1">
+                {activeTab === "consent" && (
+                  <ConsentPartnerView
+                    vendorId={vendorId}
+                    vendorLanguage={summary?.vendor?.language || "hi"}
+                    onRefresh={refresh}
+                  />
+                )}
+                {activeTab === "payments" && (
+                  <PaymentsView
+                    vendorId={vendorId}
+                    counterparties={summary?.counterparties || []}
+                    onRefresh={refresh}
+                  />
+                )}
+                {activeTab === "roles" && <RolesAndLabView vendorId={vendorId} />}
+              </div>
+            )}
+          </>
         )}
       </main>
-
-      {tourStep !== null && (
-        <GuidedTour
-          stepIdx={tourStep}
-          onStepChange={handleTourStep}
-          onClose={() => setTourStep(null)}
-        />
-      )}
     </div>
   );
 }

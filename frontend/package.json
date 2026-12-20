@@ -14,6 +14,7 @@
     "@fontsource/noto-sans-kannada": "^5.3.1",
     "@fontsource/noto-sans-tamil": "^5.3.1",
     "@fontsource/noto-sans-telugu": "^5.3.1",
+    "@xyflow/react": "^13.1.0",
     "lucide-react": "^0.469.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"

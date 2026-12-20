@@ -1,24 +1,18 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
+  BookOpen,
   CloudRain,
   CreditCard,
   FastForward,
   Flame,
   Pause,
   Play,
-  Radio,
   RotateCcw,
-  Send,
-  Shield,
   ShieldCheck,
-  Sparkles,
-  Swords,
   Tag,
-  Trophy,
   VolumeX,
   X,
-  Zap,
 } from "lucide-react";
 import { api } from "../api";
 import { formatINR } from "../speech";
@@ -34,164 +28,382 @@ interface Props {
 }
 
 const SHOCK_BUTTONS = [
-  { id: "monsoon_drop", label: "Monsoon Rain", icon: CloudRain, color: "bg-sky-600 hover:bg-sky-700", dur: 5 },
-  { id: "ingredient_spike", label: "Oil/Onion Spike", icon: Tag, color: "bg-amber-600 hover:bg-amber-700", dur: 6 },
-  { id: "festival_rush", label: "Festival Crowd", icon: Flame, color: "bg-purple-600 hover:bg-purple-700", dur: 4 },
+  { id: "monsoon_drop", label: "Monsoon", icon: CloudRain, color: "bg-sky-600 hover:bg-sky-700", dur: 5 },
+  { id: "ingredient_spike", label: "Oil Spike", icon: Tag, color: "bg-amber-600 hover:bg-amber-700", dur: 6 },
+  { id: "festival_rush", label: "Festival", icon: Flame, color: "bg-purple-600 hover:bg-purple-700", dur: 4 },
   { id: "credit_crunch", label: "Credit Crunch", icon: CreditCard, color: "bg-rose-600 hover:bg-rose-700", dur: 6 },
-  { id: "missed_closes", label: "Missed Closes", icon: VolumeX, color: "bg-slate-600 hover:bg-slate-700", dur: 4 },
+  { id: "missed_closes", label: "Missed Close", icon: VolumeX, color: "bg-slate-600 hover:bg-slate-700", dur: 4 },
 ];
 
-const HEALTH_THEME: Record<string, { canopy: string; glow: string }> = {
-  healthy: { canopy: "#10B981", glow: "rgba(16,185,129,0.40)" },
-  tight: { canopy: "#F59E0B", glow: "rgba(245,158,11,0.40)" },
-  danger: { canopy: "#EF4444", glow: "rgba(239,68,68,0.50)" },
-  closed: { canopy: "#475569", glow: "rgba(71,85,105,0.20)" },
+const CARD = "rounded-2xl border border-slate-200 bg-white p-3.5";
+const LABEL = "block text-[11px] font-semibold uppercase tracking-wide text-slate-400";
+
+const HEALTH_PALETTE: Record<string, { roof: string; glow: string; dot: string }> = {
+  healthy: { roof: "#22c55e", glow: "rgba(34,197,94,0.28)", dot: "#4ade80" },
+  tight: { roof: "#f59e0b", glow: "rgba(245,158,11,0.30)", dot: "#fbbf24" },
+  danger: { roof: "#ef4444", glow: "rgba(239,68,68,0.38)", dot: "#f87171" },
+  closed: { roof: "#475569", glow: "rgba(71,85,105,0.12)", dot: "#64748b" },
 };
 
-const SIGNAL_COLOR: Record<string, string> = {
-  "!": "#FBBF24",
-  "+": "#34D399",
-  ">": "#38BDF8",
-  "?": "#FB7185",
+const SIG_COLOR: Record<string, string> = {
+  "!": "#fbbf24",
+  "+": "#34d399",
+  ">": "#38bdf8",
+  "?": "#fb7185",
 };
 
-/** Illustrated Real-Merchant Fighter Avatar beside their Street-Food Cart inside the Boxing Ring. */
-function MerchantFighterSVG({
-  side,
-  hpPct,
-  shockActive,
-  tick,
-  cashLabel,
-  surviving,
+/**
+ * Jevolution-inspired HTML5 Pixel-Terrain Habitat Canvas (60 FPS, zero DOM bloat).
+ * Draws a crisp Bengaluru street-market world: tiled green parks, paved food streets,
+ * Mandi/Gas/Office-Gate resource hubs, 50 pixel-art stalls, smooth flowing customer agents,
+ * peer signal ripples (! + > ?), weather/shock overlays, and click-to-follow reticle.
+ */
+function HabitatCanvas({
+  planObj,
+  dayIdx,
+  activeShocks,
+  selectedStallId,
+  onSelectStall,
+  isSaathi,
+  playing,
 }: {
-  side: "red" | "blue";
-  hpPct: number;
-  shockActive: boolean;
-  tick: number;
-  cashLabel: string;
-  surviving: number;
+  planObj: any;
+  dayIdx: number;
+  activeShocks: string[];
+  selectedStallId: string | null;
+  onSelectStall: (id: string) => void;
+  isSaathi: boolean;
+  playing: boolean;
 }) {
-  const isBlue = side === "blue";
-  const bob = Math.sin(tick * 0.45 + (isBlue ? 1.5 : 0)) * 2.2;
-  const hitShake = shockActive && !isBlue ? Math.sin(tick * 1.8) * 3.5 : 0;
-  const knockedDown = hpPct <= 35;
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const frameRef = useRef<number>(0);
+
+  // Deterministic lightweight pedestrian pool
+  const walkers = useMemo(() => {
+    const arr = [];
+    for (let i = 0; i < 28; i++) {
+      arr.push({
+        lane: i % 3, // 0: top street, 1: bottom street, 2: vertical avenue
+        offset: (i * 37) % 100,
+        speed: 0.018 + (i % 5) * 0.005,
+        dir: i % 2 === 0 ? 1 : -1,
+        jitter: ((i * 13) % 7) - 3,
+      });
+    }
+    return arr;
+  }, []);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas || !planObj) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+
+    let rafId = 0;
+    const W = 480;
+    const H = 280;
+    const dStats = planObj.daily_series[dayIdx];
+    const hasRain = activeShocks.includes("monsoon_drop");
+    const hasPrice = activeShocks.includes("ingredient_spike");
+    const hasFest = activeShocks.includes("festival_rush");
+    const hasCrunch = activeShocks.includes("credit_crunch");
+
+    const draw = () => {
+      if (playing) frameRef.current += 1;
+      const tick = frameRef.current;
+
+      ctx.imageSmoothingEnabled = false;
+
+      // 1. Warm Indian Evening Bazaar Terrain (terracotta bazaar blocks + neem trees, NOT generic green forest)
+      const TILE = 16;
+      for (let ty = 0; ty < H; ty += TILE) {
+        for (let tx = 0; tx < W; tx += TILE) {
+          const checker = ((tx / TILE) + (ty / TILE)) % 2 === 0;
+          ctx.fillStyle = hasRain
+            ? checker ? "#1f2430" : "#1b202b"
+            : checker ? "#2b2421" : "#26201d";
+          ctx.fillRect(tx, ty, TILE, TILE);
+        }
+      }
+
+      // Warm neem/banyan street trees & terracotta corner planters
+      const trees = [
+        [22, 14], [116, 14], [360, 14], [456, 14],
+        [22, 140], [186, 140], [294, 140], [456, 140],
+        [22, 264], [128, 264], [352, 264], [456, 264],
+      ];
+      for (const [tx, ty] of trees) {
+        ctx.fillStyle = "#166534";
+        ctx.fillRect(tx - 5, ty - 4, 10, 8);
+        ctx.fillStyle = "#22c55e";
+        ctx.fillRect(tx - 3, ty - 6, 6, 5);
+      }
+
+      // 2. Sandstone Indian Footpaths & Evening Asphalt Food Streets
+      const hRoad1 = Math.round(H * 0.26);
+      const hRoad2 = Math.round(H * 0.74);
+      const vRoad = Math.round(W * 0.50);
+
+      // Warm sandstone curb/footpaths
+      ctx.fillStyle = "#4b3b32";
+      ctx.fillRect(0, hRoad1 - 16, W, 32);
+      ctx.fillRect(0, hRoad2 - 16, W, 32);
+      ctx.fillRect(vRoad - 17, 0, 34, H);
+
+      // Asphalt surface
+      ctx.fillStyle = hasRain ? "#141d2e" : "#1e2430";
+      ctx.fillRect(0, hRoad1 - 10, W, 20);
+      ctx.fillRect(0, hRoad2 - 10, W, 20);
+      ctx.fillRect(vRoad - 11, 0, 22, H);
+
+      // Yellow Indian road center dashes
+      ctx.fillStyle = "rgba(250, 204, 21, 0.45)";
+      for (let x = 8; x < W; x += 22) {
+        ctx.fillRect(x, hRoad1 - 1, 10, 2);
+        ctx.fillRect(x, hRoad2 - 1, 10, 2);
+      }
+      for (let y = 8; y < H; y += 20) {
+        ctx.fillRect(vRoad - 1, y, 2, 9);
+      }
+
+      // Warm sodium-vapor streetlamp pools & marigold festival bunting
+      for (const lx of [76, 168, 312, 404]) {
+        for (const ly of [hRoad1, hRoad2]) {
+          ctx.fillStyle = hasFest ? "rgba(251, 146, 60, 0.20)" : "rgba(253, 224, 71, 0.11)";
+          ctx.beginPath();
+          ctx.arc(lx, ly, 16, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      if (hasFest) {
+        // Marigold & fairy lights strung across the bazaar road!
+        for (let fx = 16; fx < W - 16; fx += 14) {
+          ctx.fillStyle = fx % 28 === 0 ? "#fb923c" : "#facc15";
+          ctx.fillRect(fx, hRoad1 - 13, 4, 3);
+          ctx.fillRect(fx, hRoad2 - 13, 4, 3);
+        }
+      }
+
+      // 3. Real Indian Bazaar Landmarks (KR Market Mandi, Gas Cylinders, Tech Park, Namma Metro)
+      const drawHub = (x: number, y: number, w: number, h: number, fill: string, border: string, text: string) => {
+        ctx.fillStyle = fill;
+        ctx.fillRect(x, y, w, h);
+        ctx.strokeStyle = border;
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(x, y, w, h);
+        ctx.fillStyle = "#fffbeb";
+        ctx.font = "bold 8px monospace";
+        ctx.textAlign = "center";
+        ctx.fillText(text, x + w / 2, y + h / 2 + 3);
+      };
+      drawHub(vRoad - 42, 4, 84, 16, hasPrice ? "#9a3412" : "#78350f", hasPrice ? "#fbbf24" : "#f59e0b", hasPrice ? "KR MANDI +28%" : "KR MARKET MANDI");
+      drawHub(vRoad - 38, H - 20, 76, 16, hasCrunch ? "#881337" : "#7f1d1d", hasCrunch ? "#fb7185" : "#ef4444", hasCrunch ? "GAS CRUNCH!" : "GAS CYLINDERS");
+      drawHub(6, hRoad1 - 8, 56, 16, hasFest ? "#6b21a8" : "#002970", hasFest ? "#facc15" : "#00baf2", "TECH PARK");
+      drawHub(W - 68, hRoad2 - 8, 62, 16, hasFest ? "#6b21a8" : "#14532d", hasFest ? "#facc15" : "#4ade80", "NAMMA METRO");
+
+      // Bengaluru Food-Street Labels
+      ctx.fillStyle = "rgba(254,243,199,0.58)";
+      ctx.font = "bold 8px monospace";
+      ctx.textAlign = "left";
+      ctx.fillText("KORAMANGALA CHAAT ST", 8, 13);
+      ctx.fillText("INDIRANAGAR TIFFIN", 8, H - 6);
+      ctx.textAlign = "right";
+      ctx.fillText("HSR TEA & BAJJI", W - 8, 13);
+      ctx.fillText("BTM BIRYANI LANE", W - 8, H - 6);
+
+      // 3b. Bengaluru Yellow-Green Auto-Rickshaws cruising smoothly along the asphalt avenues!
+      const autos = [
+        { y: hRoad1 - 4, speed: 0.75, dir: 1, start: 40 },
+        { y: hRoad2 + 3, speed: 0.65, dir: -1, start: 320 },
+      ];
+      for (const a of autos) {
+        const ax = ((a.start + tick * a.speed * a.dir * (hasRain ? 0.55 : 1)) % (W + 40) + (W + 40)) % (W + 40) - 20;
+        // Green lower body + yellow hood (iconic Bengaluru auto!)
+        ctx.fillStyle = "#15803d";
+        ctx.fillRect(Math.round(ax) - 6, a.y - 3, 12, 6);
+        ctx.fillStyle = "#facc15";
+        ctx.fillRect(Math.round(ax) - 4, a.y - 3, 7, 3);
+        // Warm headlight beam
+        ctx.fillStyle = "rgba(254, 240, 138, 0.35)";
+        ctx.fillRect(a.dir > 0 ? Math.round(ax) + 6 : Math.round(ax) - 12, a.y - 2, 6, 4);
+      }
+
+      // 4. Flowing Indian Evening Customers (saffron/blue/white kurtas strolling footpaths)
+      const activeWalkers = hasFest ? 28 : hasRain ? 8 : 18;
+      const kurtaColors = ["#fde68a", "#93c5fd", "#fca5a5", "#f8fafc", "#fdba74"];
+      for (let i = 0; i < activeWalkers; i++) {
+        const w = walkers[i];
+        const move = (tick * w.speed * (hasRain ? 0.5 : hasFest ? 1.45 : 1.0) * w.dir * 100 + w.offset + 1000) % 100;
+        let px = 0;
+        let py = 0;
+        if (w.lane === 0) {
+          px = (move / 100) * W;
+          py = hRoad1 + (w.jitter > 0 ? 12 : -12);
+        } else if (w.lane === 1) {
+          px = (move / 100) * W;
+          py = hRoad2 + (w.jitter > 0 ? 12 : -12);
+        } else {
+          px = vRoad + (w.jitter > 0 ? 13 : -13);
+          py = (move / 100) * H;
+        }
+        ctx.fillStyle = "#fdba74"; // head
+        ctx.fillRect(Math.round(px) - 1, Math.round(py) - 3, 2, 2);
+        ctx.fillStyle = kurtaColors[i % kurtaColors.length]; // kurta
+        ctx.fillRect(Math.round(px) - 1, Math.round(py) - 1, 3, 3);
+        if (hasRain) {
+          ctx.fillStyle = "#38bdf8"; // rain umbrella
+          ctx.fillRect(Math.round(px) - 3, Math.round(py) - 5, 6, 2);
+        }
+      }
+
+      // 5. Jevolution Local Signaling Arcs (! + >)
+      const links = dStats?.signal_links || [];
+      for (const lnk of links) {
+        const x1 = (lnk.from_x / 100) * W;
+        const y1 = (lnk.from_y / 100) * H;
+        const x2 = (lnk.to_x / 100) * W;
+        const y2 = (lnk.to_y / 100) * H;
+        ctx.save();
+        ctx.strokeStyle = SIG_COLOR[lnk.signal] || "#38bdf8";
+        ctx.lineWidth = 1.2;
+        ctx.setLineDash([4, 3]);
+        ctx.globalAlpha = 0.72;
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.quadraticCurveTo((x1 + x2) / 2, (y1 + y2) / 2 - 14, x2, y2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // 6. 50 Pixel-Art Street-Food Carts
+      for (const st of planObj.stalls) {
+        const ds = st.daily_states[dayIdx];
+        const cx = Math.round((st.grid_x / 100) * W);
+        const cy = Math.round((st.grid_y / 100) * H);
+        const pal = HEALTH_PALETTE[ds.health] || HEALTH_PALETTE.healthy;
+        const isSel = selectedStallId === st.id;
+
+        // Warm stall glow
+        ctx.fillStyle = pal.glow;
+        ctx.beginPath();
+        ctx.arc(cx, cy, ds.health === "closed" ? 5 : 9, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Pixel-art Indian Thela (wooden cart + wheels + steaming tawa + Paytm QR blue pixel!)
+        if (ds.health === "closed") {
+          ctx.fillStyle = "#334155";
+          ctx.fillRect(cx - 6, cy - 3, 12, 6);
+          ctx.strokeStyle = "#ef4444";
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.moveTo(cx - 4, cy - 2);
+          ctx.lineTo(cx + 4, cy + 2);
+          ctx.moveTo(cx + 4, cy - 2);
+          ctx.lineTo(cx - 4, cy + 2);
+          ctx.stroke();
+        } else {
+          // Wooden thela base + two wheels
+          ctx.fillStyle = "#92400e";
+          ctx.fillRect(cx - 6, cy, 12, 4);
+          ctx.fillStyle = "#0f172a";
+          ctx.fillRect(cx - 5, cy + 4, 2, 2);
+          ctx.fillRect(cx + 3, cy + 4, 2, 2);
+          // Canopy awning (emerald/amber/red by cash health)
+          ctx.fillStyle = pal.roof;
+          ctx.fillRect(cx - 7, cy - 5, 14, 4);
+          ctx.fillStyle = "rgba(255,255,255,0.65)";
+          ctx.fillRect(cx - 3, cy - 5, 2, 4);
+          ctx.fillRect(cx + 2, cy - 5, 2, 4);
+          // Warm bulb / steaming tawa + Paytm QR cyan pixel on Saathi carts
+          ctx.fillStyle = "#fef08a";
+          ctx.fillRect(cx - 2, cy - 1, 3, 2);
+          if (isSaathi) {
+            ctx.fillStyle = "#00baf2";
+            ctx.fillRect(cx + 3, cy - 1, 2, 3);
+          }
+        }
+
+        // Local signal ripple badge (! + > ?)
+        if (ds.signal) {
+          const pulse = 5 + ((tick + cx) % 18) * 0.45;
+          ctx.strokeStyle = SIG_COLOR[ds.signal] || "#38bdf8";
+          ctx.lineWidth = 1;
+          ctx.globalAlpha = Math.max(0.15, 1 - pulse / 14);
+          ctx.beginPath();
+          ctx.arc(cx, cy, pulse, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.globalAlpha = 1;
+
+          ctx.fillStyle = "#0f172a";
+          ctx.fillRect(cx + 4, cy - 11, 8, 9);
+          ctx.fillStyle = SIG_COLOR[ds.signal] || "#38bdf8";
+          ctx.font = "bold 8px monospace";
+          ctx.textAlign = "center";
+          ctx.fillText(ds.signal, cx + 8, cy - 4);
+        }
+
+        // Follow-agent reticle (just like Jevolution click-to-follow!)
+        if (isSel) {
+          ctx.strokeStyle = "#ffffff";
+          ctx.lineWidth = 1.6;
+          ctx.strokeRect(cx - 9, cy - 8, 18, 16);
+        }
+      }
+
+      // 7. Animated Pixel Rain Shader during Monsoon
+      if (hasRain) {
+        ctx.strokeStyle = "rgba(125, 211, 252, 0.55)";
+        ctx.lineWidth = 1;
+        for (let i = 0; i < 42; i++) {
+          const rx = ((i * 29 + tick * 2.5) % (W + 40)) - 20;
+          const ry = (i * 41 + tick * 6.5) % H;
+          ctx.beginPath();
+          ctx.moveTo(rx, ry);
+          ctx.lineTo(rx - 4, ry + 10);
+          ctx.stroke();
+        }
+      }
+
+      // Subtle corner tint border distinguishing Do Nothing vs Saathi Plan
+      ctx.strokeStyle = isSaathi ? "rgba(56,189,248,0.55)" : "rgba(244,63,94,0.45)";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(1, 1, W - 2, H - 2);
+
+      if (playing) rafId = requestAnimationFrame(draw);
+    };
+
+    draw();
+    return () => {
+      if (rafId) cancelAnimationFrame(rafId);
+    };
+  }, [planObj, dayIdx, activeShocks, selectedStallId, isSaathi, playing, walkers]);
+
+  const handleClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    if (!canvasRef.current || !planObj) return;
+    const rect = canvasRef.current.getBoundingClientRect();
+    const gx = ((e.clientX - rect.left) / rect.width) * 100;
+    const gy = ((e.clientY - rect.top) / rect.height) * 100;
+    let bestId: string | null = null;
+    let bestDist = 9;
+    for (const st of planObj.stalls) {
+      const d = Math.hypot(st.grid_x - gx, st.grid_y - gy);
+      if (d < bestDist) {
+        bestDist = d;
+        bestId = st.id;
+      }
+    }
+    if (bestId) onSelectStall(bestId);
+  };
 
   return (
-    <svg viewBox="0 0 180 120" className="h-28 w-full select-none">
-      {/* Spotlight cone */}
-      <polygon
-        points={isBlue ? "120,0 180,0 165,120 50,120" : "0,0 60,0 130,120 15,120"}
-        fill={isBlue ? "rgba(0, 186, 242, 0.12)" : "rgba(244, 63, 94, 0.12)"}
-      />
-
-      {/* Ring mat shadow */}
-      <ellipse cx="90" cy="106" rx="64" ry="8" fill="rgba(0,0,0,0.45)" />
-
-      {/* Street-Food Cart behind/beside merchant */}
-      <g transform={`translate(${isBlue ? 105 : 18}, 48)`}>
-        {/* Striped Awning Canopy */}
-        <path d="M0,12 L56,12 L50,0 L6,0 Z" fill={isBlue ? "#00BAF2" : "#F43F5E"} />
-        <path d="M14,12 L24,12 L22,0 L14,0 Z" fill="#FFFFFF" opacity="0.85" />
-        <path d="M34,12 L44,12 L42,0 L34,0 Z" fill="#FFFFFF" opacity="0.85" />
-        {/* Cart counter */}
-        <rect x="4" y="12" width="48" height="28" rx="3" fill="#F8FAFC" stroke={isBlue ? "#004e74" : "#881337"} strokeWidth="2" />
-        {/* Paytm QR Standee on Saathi cart */}
-        {isBlue ? (
-          <g transform="translate(34, 16)">
-            <rect x="0" y="0" width="13" height="16" rx="2" fill="#002970" />
-            <rect x="2" y="2" width="9" height="8" fill="#FFFFFF" />
-            <rect x="3" y="11.5" width="7" height="2.5" rx="1" fill="#00BAF2" />
-          </g>
-        ) : (
-          <text x="28" y="30" textAnchor="middle" fontSize="9" fill="#9F1239" fontWeight="bold">
-            NO PLAN
-          </text>
-        )}
-        {/* Cooking pots */}
-        <ellipse cx="18" cy="12" rx="9" ry="3" fill="#94A3B8" />
-        {/* Cart wheels */}
-        <circle cx="14" cy="44" r="6" fill="#334155" stroke="#94A3B8" strokeWidth="1.5" />
-        <circle cx="42" cy="44" r="6" fill="#334155" stroke="#94A3B8" strokeWidth="1.5" />
-      </g>
-
-      {/* Human Merchant Character (Animated boxing/guard stance!) */}
-      <g transform={`translate(${(isBlue ? 64 : 114) + hitShake}, ${48 + bob})`}>
-        {/* Shield Bubble on Saathi Merchant when Shock Hits */}
-        {isBlue && shockActive && (
-          <g>
-            <circle cx="0" cy="22" r="30" fill="rgba(16, 185, 129, 0.16)" stroke="#34D399" strokeWidth="2" strokeDasharray="5,3" />
-            <text x="0" y="-12" textAnchor="middle" fontSize="9" fill="#6EE7B7" fontWeight="bold">
-              🛡 BUFFER SHIELD!
-            </text>
-          </g>
-        )}
-
-        {/* Impact Shock Stars on Do-Nothing Merchant when Shock Hits */}
-        {!isBlue && (shockActive || knockedDown) && (
-          <g>
-            <text x="0" y="-12" textAnchor="middle" fontSize="9.5" fill="#FDA4AF" fontWeight="bold">
-              {knockedDown ? "💥 CASH KO!" : "⚡ SHOCK HIT!"}
-            </text>
-            <circle cx="-14" cy="-2" r="2.5" fill="#FBBF24" />
-            <circle cx="15" cy="-4" r="2" fill="#FB7185" />
-          </g>
-        )}
-
-        {/* Legs */}
-        <line x1="-6" y1="42" x2="-10" y2="56" stroke="#1E293B" strokeWidth="4.5" strokeLinecap="round" />
-        <line x1="6" y1="42" x2="10" y2="56" stroke="#1E293B" strokeWidth="4.5" strokeLinecap="round" />
-        {/* Kurta / Shirt Torso */}
-        <rect
-          x="-12"
-          y="16"
-          width="24"
-          height="28"
-          rx="7"
-          fill={isBlue ? "#0284C7" : "#BE123C"}
-          stroke="#FFFFFF"
-          strokeWidth="1"
-        />
-        {/* Apron */}
-        <rect x="-8" y="24" width="16" height="19" rx="3" fill={isBlue ? "#E0F2FE" : "#FFE4E6"} opacity="0.9" />
-        {/* Arms (Guard up for Saathi, drooping/staggered for Do Nothing) */}
-        <path
-          d={isBlue ? "M-12,22 L-22,12 L-16,6" : "M-12,22 L-22,30 L-20,38"}
-          fill="none"
-          stroke="#FDBA74"
-          strokeWidth="4"
-          strokeLinecap="round"
-        />
-        <path
-          d={isBlue ? "M12,22 L22,12 L16,6" : "M12,22 L22,28 L24,36"}
-          fill="none"
-          stroke="#FDBA74"
-          strokeWidth="4"
-          strokeLinecap="round"
-        />
-        {/* Boxing / Action Gloves or Phone in hand */}
-        <circle cx={isBlue ? -16 : -20} cy={isBlue ? 5 : 38} r="4.2" fill={isBlue ? "#00BAF2" : "#F43F5E"} />
-        <circle cx={isBlue ? 16 : 24} cy={isBlue ? 5 : 36} r="4.2" fill={isBlue ? "#10B981" : "#F43F5E"} />
-
-        {/* Head + Hair + Facial Expression */}
-        <circle cx="0" cy="5" r="10.5" fill="#FDBA74" stroke="#9A3412" strokeWidth="0.8" />
-        <path d="M-10,3 Q-9,-7 0,-7 Q9,-7 10,3 Q4,-1 -10,3 Z" fill="#1E293B" />
-        {/* Eyes */}
-        <circle cx="-3.5" cy="4" r="1.2" fill="#0F172A" />
-        <circle cx="3.5" cy="4" r="1.2" fill="#0F172A" />
-        {/* Smile vs Worried mouth */}
-        {isBlue ? (
-          <path d="M-4,8.5 Q0,12 4,8.5" fill="none" stroke="#7C2D12" strokeWidth="1.4" strokeLinecap="round" />
-        ) : (
-          <path d="M-4,10.5 Q0,7.5 4,10.5" fill="none" stroke="#7C2D12" strokeWidth="1.4" strokeLinecap="round" />
-        )}
-      </g>
-
-      {/* Corner Score Pill */}
-      <rect x="6" y="6" width="84" height="18" rx="6" fill="rgba(15,23,42,0.85)" stroke={isBlue ? "#38BDF8" : "#FB7185"} strokeWidth="1" />
-      <text x="12" y="18" fontSize="8.5" fill="#FFFFFF" fontWeight="bold">
-        {surviving}/50 OPEN · {cashLabel}
-      </text>
-    </svg>
+    <canvas
+      ref={canvasRef}
+      width={480}
+      height={280}
+      onClick={handleClick}
+      className="h-52 w-full cursor-crosshair rounded-xl lg:h-[clamp(10rem,28vh,16.5rem)]"
+      title="Click any pixel-art cart to follow its vitals, habits & decision latency"
+    />
   );
 }
 
@@ -202,22 +414,21 @@ export const SurvivalArena: React.FC<Props> = ({ initialCustomShock }) => {
     { id: "monsoon_drop", start_day: 8, duration_days: 5 },
     { id: "ingredient_spike", start_day: 15, duration_days: 5 },
   ]);
-  const [customSituationText, setCustomSituationText] = useState<string>("");
-  const [activeCustomShock, setActiveCustomShock] = useState<any | null>(initialCustomShock || null);
+  const [customInput, setCustomInput] = useState<string>("");
+  const [customShock, setCustomShock] = useState<any | null>(initialCustomShock || null);
   const [comparePlan, setComparePlan] = useState<string>("saathi_plan");
+  const [sideTab, setSideTab] = useState<"inspector" | "notes" | "guide">("inspector");
   const [dayIdx, setDayIdx] = useState<number>(0);
-  const [animTick, setAnimTick] = useState<number>(0);
   const [playing, setPlaying] = useState<boolean>(true);
   const [speed, setSpeed] = useState<number>(1);
-  const [loadingPct, setLoadingPct] = useState<number>(0);
-  const [selectedStallId, setSelectedStallId] = useState<string | null>(null);
+  const [loading, setLoading] = useState<boolean>(false);
+  const [selectedStallId, setSelectedStallId] = useState<string | null>("stall_01");
   const [fallbackNotice, setFallbackNotice] = useState<string | null>(null);
 
   const runLiveArena = useCallback(
-    async (nextSeed: number, nextShocks: ShockScheduleItem[], customShockObj?: any | null, autoPlay = true) => {
-      setLoadingPct(30);
+    async (nextSeed: number, nextShocks: ShockScheduleItem[], nextCustom?: any | null, autoPlay = true) => {
+      setLoading(true);
       setFallbackNotice(null);
-      const t1 = setTimeout(() => setLoadingPct(75), 75);
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), 5000);
       try {
@@ -226,31 +437,28 @@ export const SurvivalArena: React.FC<Props> = ({ initialCustomShock }) => {
           horizon_days: 30,
           plans: ["do_nothing", "saathi_plan", "pay_dues_early", "restock_smaller"],
           shocks: nextShocks,
-          custom_shock: customShockObj || undefined,
+          custom_shock: nextCustom || undefined,
         });
         clearTimeout(timer);
-        clearTimeout(t1);
-        setLoadingPct(100);
         setData(res);
         setDayIdx(0);
         setPlaying(autoPlay);
-        setTimeout(() => setLoadingPct(0), 220);
       } catch {
         clearTimeout(timer);
-        clearTimeout(t1);
         const sample = await api.arenaSample();
         setData(sample);
-        setFallbackNotice("Live run exceeded 5s — showing instant pre-recorded Sample Run.");
+        setFallbackNotice("Live run timed out · showing sample run");
         setDayIdx(0);
         setPlaying(autoPlay);
-        setLoadingPct(0);
+      } finally {
+        setLoading(false);
       }
     },
     [],
   );
 
   const loadSampleRun = async () => {
-    setLoadingPct(50);
+    setLoading(true);
     setFallbackNotice(null);
     try {
       const sample = await api.arenaSample();
@@ -258,13 +466,13 @@ export const SurvivalArena: React.FC<Props> = ({ initialCustomShock }) => {
       setDayIdx(0);
       setPlaying(true);
     } finally {
-      setLoadingPct(0);
+      setLoading(false);
     }
   };
 
   useEffect(() => {
     if (initialCustomShock) {
-      setActiveCustomShock(initialCustomShock);
+      setCustomShock(initialCustomShock);
       runLiveArena(seed, shocks, initialCustomShock, true);
     } else {
       runLiveArena(seed, shocks, null, true);
@@ -273,7 +481,7 @@ export const SurvivalArena: React.FC<Props> = ({ initialCustomShock }) => {
 
   useEffect(() => {
     if (!playing || !data) return;
-    const intervalMs = Math.max(120, Math.round(580 / speed));
+    const intervalMs = Math.max(120, Math.round(620 / speed));
     const t = setInterval(() => {
       setDayIdx((prev) => {
         if (prev >= (data.horizon_days || 30) - 1) {
@@ -286,42 +494,32 @@ export const SurvivalArena: React.FC<Props> = ({ initialCustomShock }) => {
     return () => clearInterval(t);
   }, [playing, speed, data]);
 
-  // Smooth animation heartbeat for boxing stance, ropes, pedestrians & rain
-  useEffect(() => {
-    if (!playing) return;
-    const t = setInterval(() => setAnimTick((n) => (n + 1) % 240), 80);
-    return () => clearInterval(t);
-  }, [playing]);
-
   const handleFireShockLive = (shockId: string, defaultDur: number) => {
-    const startDay = Math.min(25, Math.max(2, dayIdx + 1));
+    const startDay = Math.min(26, Math.max(2, dayIdx + 1));
     const exists = shocks.some((s) => s.id === shockId);
     const updated = exists
       ? shocks.filter((s) => s.id !== shockId)
       : [...shocks, { id: shockId, start_day: startDay, duration_days: defaultDur }];
     setShocks(updated);
-    runLiveArena(seed, updated, activeCustomShock, true);
+    runLiveArena(seed, updated, customShock, true);
   };
 
-  const handleMerchantCustomShock = (e: React.FormEvent) => {
+  const handleApplyCustomSituation = (e: React.FormEvent) => {
     e.preventDefault();
-    const text = customSituationText.trim();
+    const text = customInput.trim();
     if (!text) return;
     const low = text.toLowerCase();
-    const isRain = /rain|barish|monsoon|storm/.test(low);
-    const isPrice = /oil|tel|onion|pyaaz|price|spike|mehnga|gas|cylinder/.test(low);
-    const isCrowd = /festival|crowd|rush|match|bheed/.test(low);
-    const customObj = {
-      label: text.slice(0, 48),
-      start_day: Math.min(24, Math.max(2, dayIdx + 1)),
+    const nextObj = {
+      label: text.slice(0, 44),
+      start_day: Math.min(25, Math.max(2, dayIdx + 1)),
       duration_days: 5,
-      sales_mult: isCrowd ? 1.4 : isRain ? 0.65 : 0.85,
-      cost_mult: isPrice ? 1.28 : isCrowd ? 1.2 : 1.12,
-      extra_cost_inr: /cylinder|gas/.test(low) ? 400 : isPrice ? 200 : 100,
-      due_pressure: /supplier|due|credit|cylinder|gas/.test(low),
+      sales_mult: /crowd|festival|rush/.test(low) ? 1.4 : /rain|barish|monsoon/.test(low) ? 0.65 : 0.85,
+      cost_mult: /oil|onion|price|spike|gas|cylinder/.test(low) ? 1.28 : 1.12,
+      extra_cost_inr: /gas|cylinder/.test(low) ? 400 : /oil|onion/.test(low) ? 200 : 100,
+      due_pressure: /supplier|due|credit|gas|cylinder/.test(low),
     };
-    setActiveCustomShock(customObj);
-    runLiveArena(seed, shocks, customObj, true);
+    setCustomShock(nextObj);
+    runLiveArena(seed, shocks, nextObj, true);
   };
 
   const basePlan = data?.plans?.do_nothing;
@@ -330,11 +528,6 @@ export const SurvivalArena: React.FC<Props> = ({ initialCustomShock }) => {
   const baseDay = basePlan?.daily_series?.[dayIdx];
   const activeDay = activePlan?.daily_series?.[dayIdx];
   const activeShocksNow: string[] = activeDay?.active_shocks || [];
-  const shockActiveNow = activeShocksNow.length > 0;
-  const dayProgressPct = Math.round((currentDayNum / (data?.horizon_days || 30)) * 100);
-
-  const baseHpPct = Math.round(((baseDay?.surviving_count ?? 50) / 50) * 100);
-  const saathiHpPct = Math.round(((activeDay?.surviving_count ?? 50) / 50) * 100);
 
   const inspectedStall = useMemo(() => {
     if (!selectedStallId || !basePlan || !activePlan) return null;
@@ -343,23 +536,52 @@ export const SurvivalArena: React.FC<Props> = ({ initialCustomShock }) => {
     return b && a ? { base: b, active: a } : null;
   }, [selectedStallId, basePlan, activePlan]);
 
-  // SVG Cash-Curve Fan Chart geometry
+  // Jevolution-style Field Notes log built deterministically from daily series
+  const fieldNotes = useMemo(() => {
+    if (!basePlan || !activePlan) return [];
+    const notes: { day: number; text: string; kind: "shock" | "win" | "loss" }[] = [];
+    for (let i = 0; i <= dayIdx; i++) {
+      const bd = basePlan.daily_series[i];
+      const ad = activePlan.daily_series[i];
+      if (!bd || !ad) continue;
+      if (i === 0) {
+        notes.push({ day: 1, text: `50 stalls seeded across 4 Bengaluru food streets (seed #${data.seed}).`, kind: "win" });
+      } else {
+        const prevShocks = activePlan.daily_series[i - 1]?.active_shocks || [];
+        for (const s of ad.active_shocks || []) {
+          if (!prevShocks.includes(s)) {
+            notes.push({ day: i + 1, text: `Shock active: ${s.replace("_", " ")} hit the habitat.`, kind: "shock" });
+          }
+        }
+        if (bd.closed > (basePlan.daily_series[i - 1]?.closed || 0) && ad.closed <= (activePlan.daily_series[i - 1]?.closed || 0)) {
+          notes.push({
+            day: i + 1,
+            text: `Do-Nothing closed count rose to ${bd.closed} while ${activePlan.plan.label} held at ${ad.surviving_count}/50 open.`,
+            kind: "loss",
+          });
+        }
+      }
+    }
+    return notes.reverse().slice(0, 8);
+  }, [basePlan, activePlan, dayIdx, data]);
+
+  // Cash-Curve Fan Chart geometry
   const chartGeom = useMemo(() => {
     if (!basePlan || !activePlan) return null;
-    const W = 540;
-    const H = 155;
-    const padL = 42;
-    const padR = 12;
-    const padT = 12;
-    const padB = 22;
+    const W = 560;
+    const H = 175;
+    const padL = 44;
+    const padR = 14;
+    const padT = 14;
+    const padB = 24;
     const innerW = W - padL - padR;
     const innerH = H - padT - padB;
     const days = data.horizon_days || 30;
     const allVals: number[] = [0, data.danger_line_inr || 450];
     for (const pt of basePlan.daily_series) allVals.push(pt.p10_cash_inr, pt.p90_cash_inr);
     for (const pt of activePlan.daily_series) allVals.push(pt.p10_cash_inr, pt.p90_cash_inr);
-    const minY = Math.min(-400, ...allVals);
-    const maxY = Math.max(2400, ...allVals);
+    const minY = Math.min(-500, ...allVals);
+    const maxY = Math.max(2500, ...allVals);
     const xAt = (i: number) => padL + (i / Math.max(1, days - 1)) * innerW;
     const yAt = (v: number) => padT + innerH - ((v - minY) / Math.max(1, maxY - minY)) * innerH;
     const linePath = (series: any[], key: string) =>
@@ -388,441 +610,384 @@ export const SurvivalArena: React.FC<Props> = ({ initialCustomShock }) => {
     };
   }, [basePlan, activePlan, data]);
 
-  // 50-Cart Living Street-Market Inside Each Corner's Ring Canvas
-  const renderCornerCartRing = (planObj: any, isSaathi: boolean) => {
+  const renderHabitatCard = (planObj: any, title: string, accentClass: string, isSaathi: boolean) => {
     if (!planObj) return null;
     const dStats = planObj.daily_series[dayIdx];
-    const hasRain = activeShocksNow.includes("monsoon_drop");
-    const hasFest = activeShocksNow.includes("festival_rush");
-    const crowdCount = hasFest ? 14 : hasRain ? 4 : 9;
-
+    const survPct = Math.round(((dStats?.surviving_count ?? 0) / 50) * 100);
     return (
-      <div className="relative overflow-hidden rounded-xl bg-[#0A111F] ring-1 ring-slate-700">
-        <svg viewBox="0 0 100 100" className="h-44 w-full select-none">
-          {/* Ring canvas & avenues */}
-          <rect x="0" y="0" width="100" height="100" fill="#0F172A" />
-          <rect x="0" y="21.5" width="100" height="9" fill="#1E293B" />
-          <rect x="0" y="69.5" width="100" height="9" fill="#1E293B" />
-          <rect x="46.5" y="0" width="7" height="100" fill="#1E293B" />
-          {/* Boxing Ring Ropes framing the neighborhood */}
-          <rect
-            x="1.2"
-            y="1.2"
-            width="97.6"
-            height="97.6"
-            rx="4"
-            fill="none"
-            stroke={isSaathi ? "#00BAF2" : "#F43F5E"}
-            strokeWidth="1.2"
-            opacity="0.7"
-          />
-          <text x="4" y="7.5" fontSize="2.8" fill="#64748B" fontWeight="bold">KORAMANGALA</text>
-          <text x="68" y="7.5" fontSize="2.8" fill="#64748B" fontWeight="bold">HSR LAYOUT</text>
-          <text x="4" y="55" fontSize="2.8" fill="#64748B" fontWeight="bold">INDIRANAGAR</text>
-          <text x="72" y="55" fontSize="2.8" fill="#64748B" fontWeight="bold">BTM ST</text>
+      <div className={CARD}>
+        <div className="mb-2 flex flex-wrap items-end justify-between gap-2">
+          <div>
+            <span className={`text-[11px] font-bold uppercase tracking-wide ${accentClass}`}>{title}</span>
+            <div className="mt-1 h-1.5 w-28 overflow-hidden rounded-full bg-slate-100">
+              <div
+                className={`h-full rounded-full transition-all duration-300 ${isSaathi ? "bg-emerald-500" : "bg-rose-400"}`}
+                style={{ width: `${survPct}%` }}
+              />
+            </div>
+          </div>
+          <div className="flex gap-5 text-right">
+            <div>
+              <p className={LABEL}>Open</p>
+              <p className="text-xl font-bold leading-tight text-slate-900">
+                {dStats?.surviving_count ?? 0}
+                <span className="text-xs font-normal text-slate-400">/50</span>
+              </p>
+            </div>
+            <div>
+              <p className={LABEL}>Median cash</p>
+              <p className="text-xl font-bold leading-tight text-paytm-navy">{formatINR(dStats?.median_cash_inr)}</p>
+            </div>
+            <div>
+              <p className={LABEL}>Signals</p>
+              <p className="text-sm font-bold leading-tight text-slate-700">
+                <span className="text-sky-600">{dStats?.signals_sent ?? 0}</span> /{" "}
+                <span className="text-rose-500">{dStats?.signals_dropped ?? 0}?</span>
+              </p>
+            </div>
+          </div>
+        </div>
 
-          {/* Animated Walking Customers */}
-          {Array.from({ length: crowdCount }).map((_, ci) => {
-            const laneY = ci % 2 === 0 ? 24.5 + (ci % 3) * 1.4 : 72.5 + (ci % 3) * 1.4;
-            const dir = ci % 3 === 0 ? -1 : 1;
-            const rawX = (ci * 13 + animTick * (hasRain ? 0.5 : 1.05) * dir + 1000) % 100;
-            return (
-              <g key={`ped-${ci}`} transform={`translate(${rawX.toFixed(1)}, ${laneY.toFixed(1)})`}>
-                <circle cx="0" cy="-1.1" r="0.7" fill={hasFest ? "#FDE68A" : "#CBD5E1"} />
-                <line x1="0" y1="-0.3" x2="0" y2="1.0" stroke="#94A3B8" strokeWidth="0.65" />
-                {hasRain && <path d="M-1.2,-1.8 Q0,-3.0 1.2,-1.8 Z" fill="#38BDF8" />}
-              </g>
-            );
-          })}
+        <HabitatCanvas
+          planObj={planObj}
+          dayIdx={dayIdx}
+          activeShocks={activeShocksNow}
+          selectedStallId={selectedStallId}
+          onSelectStall={(id) => {
+            setSelectedStallId(id);
+            setSideTab("inspector");
+          }}
+          isSaathi={isSaathi}
+          playing={playing}
+        />
 
-          {/* Jevolution Peer Signal Arcs */}
-          {(dStats?.signal_links || []).map((lnk: any, li: number) => (
-            <path
-              key={`sig-${li}`}
-              d={`M${lnk.from_x},${lnk.from_y} Q${(lnk.from_x + lnk.to_x) / 2},${(lnk.from_y + lnk.to_y) / 2 - 4} ${lnk.to_x},${lnk.to_y}`}
-              fill="none"
-              stroke={SIGNAL_COLOR[lnk.signal] || "#38BDF8"}
-              strokeWidth="0.6"
-              strokeDasharray="1.6,1.2"
-              opacity="0.8"
-            />
-          ))}
-
-          {/* 50 Street-Food Carts */}
-          {planObj.stalls.map((st: any) => {
-            const ds = st.daily_states[dayIdx];
-            const th = HEALTH_THEME[ds.health] || HEALTH_THEME.healthy;
-            const isSelected = selectedStallId === st.id;
-            return (
-              <g
-                key={st.id}
-                transform={`translate(${st.grid_x}, ${st.grid_y})`}
-                onClick={() => setSelectedStallId(st.id)}
-                className="cursor-pointer"
-              >
-                <circle cx="0" cy="0" r="3.4" fill={th.glow} />
-                {isSelected && <circle cx="0" cy="0" r="4.6" fill="none" stroke="#FFFFFF" strokeWidth="0.75" />}
-                <rect x="-2.1" y="-0.6" width="4.2" height="2.4" rx="0.5" fill={ds.health === "closed" ? "#334155" : "#F8FAFC"} stroke={th.canopy} strokeWidth="0.45" opacity={ds.health === "closed" ? 0.45 : 0.95} />
-                <path d="M-2.6,-0.7 L2.6,-0.7 L2.1,-2.2 L-2.1,-2.2 Z" fill={th.canopy} opacity={ds.health === "closed" ? 0.45 : 1} />
-                {ds.health !== "closed" ? (
-                  <circle cx="0" cy="-0.2" r="0.65" fill="#FDBA74" />
-                ) : (
-                  <text x="0" y="1.3" textAnchor="middle" fontSize="3.2" fill="#F87171" fontWeight="bold">×</text>
-                )}
-                {ds.signal && (
-                  <g transform="translate(2.4, -2.5)">
-                    <circle cx="0" cy="0" r="1.45" fill="#0F172A" stroke={SIGNAL_COLOR[ds.signal] || "#38BDF8"} strokeWidth="0.4" />
-                    <text x="0" y="0.7" textAnchor="middle" fontSize="2.0" fill={SIGNAL_COLOR[ds.signal] || "#38BDF8"} fontWeight="bold">
-                      {ds.signal}
-                    </text>
-                  </g>
-                )}
-              </g>
-            );
-          })}
-
-          {/* Monsoon Rain */}
-          {hasRain &&
-            Array.from({ length: 22 }).map((_, i) => {
-              const rx = (i * 11 + animTick * 2.1) % 100;
-              const ry = (i * 17 + animTick * 3.3) % 95;
-              return <line key={`r-${i}`} x1={rx} y1={ry} x2={rx - 1.8} y2={ry + 6} stroke="#38BDF8" strokeWidth="0.45" opacity="0.65" />;
-            })}
-        </svg>
+        <div className="mt-1.5 flex items-center justify-between text-[11px] text-slate-500">
+          <div className="flex gap-2.5">
+            <span>🟢 {dStats?.healthy}</span>
+            <span>🟡 {dStats?.tight}</span>
+            <span>🔴 {dStats?.danger}</span>
+            <span>✖ {dStats?.closed}</span>
+          </div>
+          <span>
+            Habit {dStats?.avg_habit_pct ?? 50}% · Worst D{planObj.worst_day.day}
+          </span>
+        </div>
       </div>
     );
   };
 
   return (
-    <div className="space-y-3 pb-6 lg:h-full lg:overflow-y-auto lg:pr-1">
-      {/* BOXING RING STADIUM SCOREBOARD HEADER */}
-      <div className="relative overflow-hidden rounded-2xl border-2 border-amber-400/50 bg-gradient-to-b from-slate-950 via-[#071A33] to-slate-900 p-4 text-white shadow-2xl">
-        {/* Top Fight Banner + Hard Honesty Label */}
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="flex items-center gap-1 rounded-full bg-amber-400 px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-slate-950">
-              <Swords className="h-3.5 w-3.5" /> Merchant Survival Boxing Ring · Round {currentDayNum}/30
+    <div className="space-y-3 pb-10 lg:grid lg:h-full lg:grid-cols-[340px_minmax(0,1fr)] lg:gap-3 lg:space-y-0 lg:pb-0">
+      {/* LEFT RAIL: Status, Results, Controls, and Jevolution Tabs (Inspector / Field Notes / Guide) */}
+      <aside className="space-y-2.5 lg:min-h-0 lg:overflow-y-auto lg:pr-0.5">
+        <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold">
+          <span className="flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-0.5 text-amber-800 ring-1 ring-amber-200">
+            <AlertTriangle className="h-3 w-3" /> Simulation · not credit
+          </span>
+          <span className="rounded-full bg-paytm-light px-2 py-0.5 text-paytm-navy">
+            {data?.mode === "sample_prerecorded" ? "Sample" : `Live ${data?.compute_ms ?? 0}ms`}
+          </span>
+          {data && (
+            <span className="flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-emerald-700">
+              <ShieldCheck className="h-3 w-3" /> Validator {data.summary_validator_passed ? "pass" : "check"}
             </span>
-            <span className="rounded-full bg-white/10 px-2.5 py-0.5 text-[10px] font-bold text-amber-200 ring-1 ring-amber-400/30">
-              Simulation, not a prediction · Not a credit assessment
-            </span>
-          </div>
-          <div className="flex items-center gap-1.5 text-[10px] font-bold">
-            <span className="flex items-center gap-1 rounded-full bg-emerald-500/20 px-2 py-0.5 text-emerald-200 ring-1 ring-emerald-400/40">
-              <ShieldCheck className="h-3 w-3" /> {data?.mode === "sample_prerecorded" ? "SAMPLE" : `LIVE ${data?.compute_ms ?? 0}ms`}
-            </span>
-            <span className="rounded-full bg-sky-500/20 px-2 py-0.5 text-sky-200">
-              Seed #{data?.seed ?? seed} · {data?.decision_source || "deterministic"}
-            </span>
-          </div>
+          )}
         </div>
 
-        {/* FIGHT NIGHT HP BARS: RED CORNER (DO NOTHING) vs BLUE CORNER (SAATHI PLAN) */}
-        <div className="mt-3 grid items-center gap-3 md:grid-cols-11">
-          {/* RED CORNER */}
-          <div className="rounded-xl border border-rose-500/50 bg-rose-950/35 p-2.5 md:col-span-5">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-black uppercase tracking-wider text-rose-400">
-                🥊 Red Corner · Do Nothing
-              </span>
-              <span className="font-mono text-sm font-black text-rose-300">{baseHpPct}% HP</span>
-            </div>
-            <div className="mt-1 h-2.5 w-full overflow-hidden rounded-full bg-slate-900 ring-1 ring-rose-500/40">
-              <div className="h-full bg-gradient-to-r from-rose-600 to-rose-400 transition-all duration-300" style={{ width: `${baseHpPct}%` }} />
-            </div>
-            <MerchantFighterSVG
-              side="red"
-              hpPct={baseHpPct}
-              shockActive={shockActiveNow}
-              tick={animTick}
-              cashLabel={formatINR(baseDay?.median_cash_inr)}
-              surviving={baseDay?.surviving_count ?? 50}
-            />
-          </div>
+        {fallbackNotice && (
+          <div className="rounded-xl border border-sky-200 bg-sky-50 px-3 py-1.5 text-xs text-sky-900">{fallbackNotice}</div>
+        )}
 
-          {/* CENTER VS BELL */}
-          <div className="flex flex-col items-center justify-center text-center md:col-span-1">
-            <div className={`flex h-12 w-12 items-center justify-center rounded-full border-2 text-base font-black shadow-lg ${
-              shockActiveNow
-                ? "animate-pulse border-amber-300 bg-amber-500 text-slate-950"
-                : "border-sky-400 bg-paytm-navy text-amber-300"
-            }`}>
-              VS
-            </div>
-            <span className="mt-1 font-mono text-[10px] font-extrabold text-sky-300">DAY {currentDayNum}</span>
-            {shockActiveNow && (
-              <span className="mt-0.5 rounded bg-amber-400/20 px-1.5 py-0.5 text-[9px] font-black text-amber-300">
-                SHOCK!
-              </span>
-            )}
-          </div>
-
-          {/* BLUE CORNER */}
-          <div className="rounded-xl border border-sky-400/60 bg-sky-950/40 p-2.5 md:col-span-5">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-black uppercase tracking-wider text-sky-300">
-                🛡 Blue Corner · {activePlan?.plan?.label || "Saathi Plan"}
-              </span>
-              <span className="font-mono text-sm font-black text-emerald-300">{saathiHpPct}% HP</span>
-            </div>
-            <div className="mt-1 h-2.5 w-full overflow-hidden rounded-full bg-slate-900 ring-1 ring-sky-400/40">
-              <div className="h-full bg-gradient-to-r from-sky-400 to-emerald-400 transition-all duration-300" style={{ width: `${saathiHpPct}%` }} />
-            </div>
-            <MerchantFighterSVG
-              side="blue"
-              hpPct={saathiHpPct}
-              shockActive={shockActiveNow}
-              tick={animTick}
-              cashLabel={formatINR(activeDay?.median_cash_inr)}
-              surviving={activeDay?.surviving_count ?? 50}
-            />
-          </div>
-        </div>
-
-        {/* PLAIN-WORDS WINNER SCOREBOARD + 30-DAY RING PROGRESS BAR */}
+        {/* Results */}
         {data && (
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white/10 px-3.5 py-2 text-xs">
-            <div className="flex items-center gap-2 font-extrabold">
-              <Trophy className="h-4 w-4 text-amber-300" />
-              <span>
-                {activePlan?.plan?.label}:{" "}
-                <span className="text-emerald-300">{activePlan?.survived_out_of_100} of 100</span> bad months survived vs{" "}
-                <span className="text-rose-300">{basePlan?.survived_out_of_100}</span> doing nothing
-              </span>
-            </div>
-            <div className="flex items-center gap-2 text-[11px] text-sky-200">
-              <span>Round Progress: <b>{dayProgressPct}%</b></span>
-              <div className="h-1.5 w-24 overflow-hidden rounded-full bg-white/15">
-                <div className="h-full bg-emerald-400 transition-all duration-300" style={{ width: `${dayProgressPct}%` }} />
+          <div className={`${CARD} space-y-2`}>
+            <div className="flex items-end justify-between">
+              <div>
+                <p className={LABEL}>{activePlan?.plan?.label} · survived</p>
+                <p className="text-xs text-slate-400">Do nothing: {basePlan?.survived_out_of_100}/100</p>
               </div>
+              <p className="text-3xl font-bold text-emerald-600">
+                {activePlan?.survived_out_of_100}
+                <span className="text-sm font-normal text-slate-400">/100</span>
+              </p>
+            </div>
+            <div className="space-y-1">
+              <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
+                <div className="h-full rounded-full bg-emerald-500 transition-all duration-300" style={{ width: `${activePlan?.survived_out_of_100 ?? 0}%` }} />
+              </div>
+              <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
+                <div className="h-full rounded-full bg-rose-400 transition-all duration-300" style={{ width: `${basePlan?.survived_out_of_100 ?? 0}%` }} />
+              </div>
+            </div>
+            <div className="flex items-end justify-between border-t border-slate-100 pt-2">
+              <div>
+                <p className={LABEL}>Median ending cash</p>
+                <p className="text-[11px] text-slate-400">Do nothing: {formatINR(basePlan?.median_ending_cash_inr)}</p>
+              </div>
+              <p className="text-xl font-bold text-paytm-navy">{formatINR(activePlan?.median_ending_cash_inr)}</p>
             </div>
           </div>
         )}
-      </div>
 
-      {/* Animated Computation Progress Bar */}
-      {loadingPct > 0 && (
-        <div className="rounded-xl border border-sky-200 bg-sky-50 px-3 py-1.5 text-xs font-bold text-sky-900">
-          <div className="flex justify-between">
-            <span>Running 50-merchant × 30-day deterministic ring simulation...</span>
-            <span className="font-mono">{loadingPct}%</span>
-          </div>
-          <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-sky-200">
-            <div className="h-full bg-paytm-navy transition-all duration-150" style={{ width: `${loadingPct}%` }} />
-          </div>
-        </div>
-      )}
-
-      {fallbackNotice && (
-        <div className="flex items-center gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-900">
-          <AlertTriangle className="h-4 w-4" /> {fallbackNotice}
-        </div>
-      )}
-
-      {/* RING CONTROLS + LIVE SHOCK PUNCHES + MERCHANT SUDDEN SITUATION */}
-      <div className="rounded-2xl bg-white p-3 shadow-sm ring-1 ring-slate-200">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              onClick={() => {
-                if (dayIdx >= 29) setDayIdx(0);
-                setPlaying((p) => !p);
-              }}
-              className="flex items-center gap-1.5 rounded-xl bg-paytm-navy px-3 py-1.5 text-xs font-bold text-white shadow hover:brightness-110 active:scale-95"
-            >
-              {playing ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
-              {playing ? "Pause" : dayIdx >= 29 ? "Rematch" : "Fight"}
-            </button>
-            <button
-              onClick={() => setSpeed((s) => (s === 1 ? 2 : s === 2 ? 4 : 1))}
-              className="flex items-center gap-1 rounded-xl border border-slate-300 px-2.5 py-1.5 text-xs font-bold text-slate-700"
-            >
-              <FastForward className="h-3.5 w-3.5" /> {speed}x
-            </button>
-            <input
-              type="range"
-              min={0}
-              max={29}
-              value={dayIdx}
-              onChange={(e) => {
-                setPlaying(false);
-                setDayIdx(Number(e.target.value));
-              }}
-              className="w-28 accent-paytm-navy sm:w-44"
-            />
+        {/* Playback + Shocks + Merchant Situation Input */}
+        <div className={CARD}>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5">
+              <button
+                onClick={() => {
+                  if (dayIdx >= 29) setDayIdx(0);
+                  setPlaying((p) => !p);
+                }}
+                className="flex items-center gap-1 rounded-xl bg-paytm-navy px-3 py-1.5 text-xs font-semibold text-white"
+              >
+                {playing ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
+                {playing ? "Pause" : dayIdx >= 29 ? "Replay" : "Play"}
+              </button>
+              <button
+                onClick={() => setSpeed((s) => (s === 1 ? 2 : s === 2 ? 4 : 1))}
+                className="flex items-center gap-1 rounded-xl border border-slate-200 px-2 py-1.5 text-xs font-semibold text-slate-700"
+              >
+                <FastForward className="h-3.5 w-3.5" /> {speed}x
+              </button>
+              <span className="font-mono text-xs font-bold text-paytm-navy">D{currentDayNum}/30</span>
+            </div>
+            <div className="flex items-center gap-1">
+              <input
+                type="number"
+                value={seed}
+                onChange={(e) => setSeed(Number(e.target.value) || 42)}
+                className="w-12 rounded-lg border border-slate-200 px-1.5 py-1 text-xs"
+                title="Seed"
+              />
+              <button
+                onClick={() => runLiveArena(seed, shocks, customShock, true)}
+                disabled={loading}
+                className="rounded-lg bg-paytm-cyan px-2 py-1 text-xs font-semibold text-paytm-navy"
+                title="Re-run live"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+              </button>
+              <button onClick={loadSampleRun} className="rounded-lg border border-slate-200 px-2 py-1 text-xs font-semibold text-slate-600">
+                Sample
+              </button>
+            </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5">
+          <input
+            type="range"
+            min={0}
+            max={29}
+            value={dayIdx}
+            onChange={(e) => {
+              setPlaying(false);
+              setDayIdx(Number(e.target.value));
+            }}
+            className="mt-2 w-full accent-paytm-navy"
+          />
+
+          <div className="mt-2 flex items-center justify-between gap-2">
             <select
               value={comparePlan}
               onChange={(e) => setComparePlan(e.target.value)}
-              className="rounded-xl border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-bold text-paytm-navy"
+              className="w-full rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-semibold text-paytm-navy"
             >
-              <option value="saathi_plan">Blue Corner: Saathi Plan</option>
-              <option value="pay_dues_early">Blue Corner: Pay Dues Early</option>
-              <option value="restock_smaller">Blue Corner: Restock Smaller</option>
+              <option value="saathi_plan">Compare: Saathi plan</option>
+              <option value="pay_dues_early">Compare: Pay dues early</option>
+              <option value="restock_smaller">Compare: Restock smaller</option>
             </select>
-            <input
-              type="number"
-              value={seed}
-              onChange={(e) => setSeed(Number(e.target.value) || 42)}
-              className="w-14 rounded-xl border border-slate-300 px-2 py-1.5 font-mono text-xs"
-            />
-            <button
-              onClick={() => runLiveArena(seed, shocks, activeCustomShock, true)}
-              className="flex items-center gap-1 rounded-xl bg-paytm-cyan px-2.5 py-1.5 text-xs font-extrabold text-white active:scale-95"
-            >
-              <RotateCcw className="h-3.5 w-3.5" /> Live
-            </button>
-            <button onClick={loadSampleRun} className="rounded-xl border border-slate-300 px-2.5 py-1.5 text-xs font-bold text-slate-600">
-              Sample
-            </button>
           </div>
-        </div>
 
-        {/* Shock Buttons + Custom Merchant Situation */}
-        <div className="mt-2.5 flex flex-wrap items-center gap-1.5 border-t border-slate-100 pt-2.5">
-          <span className="flex items-center gap-1 text-[10px] font-extrabold uppercase text-slate-500">
-            <Zap className="h-3.5 w-3.5 text-amber-500" /> Throw Shock Punch:
-          </span>
-          {SHOCK_BUTTONS.map((sb) => {
-            const Icon = sb.icon;
-            const active = shocks.some((s) => s.id === sb.id);
-            return (
-              <button
-                key={sb.id}
-                onClick={() => handleFireShockLive(sb.id, sb.dur)}
-                className={`flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-bold transition active:scale-95 ${
-                  active ? `${sb.color} text-white shadow` : "border border-slate-300 bg-slate-50 text-slate-700 hover:bg-slate-100"
-                }`}
-              >
-                <Icon className="h-3 w-3" /> {sb.label} {active ? "✓" : ""}
-              </button>
-            );
-          })}
+          <div className="mt-2.5 flex flex-wrap gap-1 border-t border-slate-100 pt-2.5">
+            {SHOCK_BUTTONS.map((sb) => {
+              const Icon = sb.icon;
+              const active = shocks.some((s) => s.id === sb.id);
+              return (
+                <button
+                  key={sb.id}
+                  onClick={() => handleFireShockLive(sb.id, sb.dur)}
+                  className={`flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold transition ${
+                    active ? `${sb.color} text-white` : "border border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                  }`}
+                >
+                  <Icon className="h-3 w-3" /> {sb.label}
+                </button>
+              );
+            })}
+          </div>
 
-          <form onSubmit={handleMerchantCustomShock} className="ml-auto flex flex-1 items-center gap-1.5 sm:min-w-[240px] sm:max-w-sm">
+          <form onSubmit={handleApplyCustomSituation} className="mt-2 flex gap-1.5">
             <input
               type="text"
-              value={customSituationText}
-              onChange={(e) => setCustomSituationText(e.target.value)}
-              placeholder="Merchant sudden event (e.g. cylinder empty)..."
-              className="flex-1 rounded-full border border-slate-300 px-3 py-1 text-xs focus:border-paytm-navy focus:outline-none"
+              value={customInput}
+              onChange={(e) => setCustomInput(e.target.value)}
+              placeholder="Merchant shock (e.g. Oil +₹40, Cylinder)"
+              className="min-w-0 flex-1 rounded-lg border border-slate-200 px-2.5 py-1 text-xs"
             />
-            <button type="submit" className="flex items-center gap-1 rounded-full bg-amber-500 px-3 py-1 text-xs font-extrabold text-white hover:bg-amber-600">
-              <Send className="h-3 w-3" /> Hit Ring
+            <button type="submit" disabled={loading} className="rounded-lg bg-paytm-navy px-2.5 py-1 text-xs font-semibold text-white">
+              Apply
             </button>
           </form>
         </div>
-      </div>
 
-      {/* 50-CART LIVE RING MAPS (RED vs BLUE) */}
-      <div className="grid gap-3 lg:grid-cols-2">
-        {renderCornerCartRing(basePlan, false)}
-        {renderCornerCartRing(activePlan, true)}
-      </div>
-
-      {/* CASH-CURVE FAN CHART + CLICK-TO-INSPECT CART HABITS */}
-      <div className="grid gap-3 lg:grid-cols-3">
-        <div className="rounded-2xl bg-white p-3.5 shadow-sm ring-1 ring-slate-200 lg:col-span-2">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-xs font-extrabold uppercase tracking-wide text-paytm-navy">
-              30-Day Cash Trajectory (p10–p90 Fan + Median + ₹450 KO Line)
-            </h3>
-            <div className="flex gap-3 text-[11px] font-bold">
-              <span className="text-sky-600">━ Blue Corner ({activePlan?.plan?.label})</span>
-              <span className="text-rose-500">━ Red Corner (Do Nothing)</span>
+        {/* Jevolution Sidebar Tabs: Follow Inspector | Field Notes | Field Guide */}
+        <div className={CARD}>
+          <div className="mb-2.5 flex items-center justify-between border-b border-slate-100 pb-2">
+            <div className="flex gap-1">
+              {(
+                [
+                  ["inspector", "Follow Cart"],
+                  ["notes", "Field Notes"],
+                  ["guide", "Guide"],
+                ] as const
+              ).map(([id, label]) => (
+                <button
+                  key={id}
+                  onClick={() => setSideTab(id)}
+                  className={`rounded-lg px-2 py-1 text-[11px] font-bold ${
+                    sideTab === id ? "bg-paytm-navy text-white" : "text-slate-500 hover:bg-slate-100"
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
             </div>
-          </div>
-          {chartGeom && (
-            <svg viewBox={`0 0 ${chartGeom.W} ${chartGeom.H}`} className="mt-1 h-36 w-full">
-              {shocks.map((sh) => (
-                <rect
-                  key={sh.id}
-                  x={chartGeom.xAt(Math.max(0, sh.start_day - 1))}
-                  y={chartGeom.padT}
-                  width={Math.max(6, chartGeom.xAt(Math.min(29, sh.start_day - 1 + sh.duration_days)) - chartGeom.xAt(Math.max(0, sh.start_day - 1)))}
-                  height={chartGeom.innerH}
-                  fill="rgba(251, 191, 36, 0.14)"
-                />
-              ))}
-              <path d={chartGeom.baseFanPath} fill="rgba(244, 63, 94, 0.12)" />
-              <path d={chartGeom.activeFanPath} fill="rgba(0, 186, 242, 0.18)" />
-              <line x1={chartGeom.padL} y1={chartGeom.dangerY} x2={chartGeom.W - 12} y2={chartGeom.dangerY} stroke="#DC2626" strokeWidth="1.2" strokeDasharray="4,3" />
-              <path d={chartGeom.baseMedianPath} fill="none" stroke="#F43F5E" strokeWidth="2.3" />
-              <path d={chartGeom.activeMedianPath} fill="none" stroke="#0284C7" strokeWidth="2.8" />
-              <line x1={chartGeom.xAt(dayIdx)} y1={chartGeom.padT} x2={chartGeom.xAt(dayIdx)} y2={chartGeom.padT + chartGeom.innerH} stroke="#004e74" strokeWidth="1.4" strokeDasharray="2,2" />
-              <circle cx={chartGeom.xAt(dayIdx)} cy={chartGeom.yAt(baseDay.median_cash_inr)} r="3.8" fill="#F43F5E" />
-              <circle cx={chartGeom.xAt(dayIdx)} cy={chartGeom.yAt(activeDay.median_cash_inr)} r="4.2" fill="#0284C7" />
-              {[1, 5, 10, 15, 20, 25, 30].map((d) => (
-                <text key={d} x={chartGeom.xAt(d - 1)} y={chartGeom.H - 5} textAnchor="middle" fontSize="9" fill="#64748B">D{d}</text>
-              ))}
-            </svg>
-          )}
-        </div>
-
-        {/* Cart Inspector */}
-        <div className="rounded-2xl bg-white p-3.5 shadow-sm ring-1 ring-slate-200">
-          <div className="flex items-center justify-between">
-            <h3 className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wide text-paytm-navy">
-              <Radio className="h-3.5 w-3.5 text-sky-600" /> Cart Inspector (Habits & Scores)
-            </h3>
-            {inspectedStall && (
+            {sideTab === "inspector" && inspectedStall && (
               <button onClick={() => setSelectedStallId(null)} className="text-slate-400 hover:text-slate-700">
-                <X className="h-4 w-4" />
+                <X className="h-3.5 w-3.5" />
               </button>
             )}
           </div>
-          {!inspectedStall ? (
-            <div className="mt-3 rounded-xl border border-dashed border-slate-300 p-4 text-center text-xs text-slate-500">
-              Click any of the <b>50 food carts</b> in either corner to inspect its sticky habits & typed decision scores.
-            </div>
-          ) : (
-            (() => {
-              const bDay = inspectedStall.base.daily_states[dayIdx];
-              const aDay = inspectedStall.active.daily_states[dayIdx];
-              const saved = inspectedStall.active.survived && !inspectedStall.base.survived;
-              return (
-                <div className="mt-2 space-y-2 text-xs">
-                  <div className="flex items-center justify-between">
+
+          {sideTab === "inspector" && (
+            !inspectedStall ? (
+              <div className="rounded-xl border border-dashed border-slate-200 p-4 text-center text-xs text-slate-400">
+                Click any cart on the habitat canvas to follow it
+              </div>
+            ) : (
+              (() => {
+                const bDay = inspectedStall.base.daily_states[dayIdx];
+                const aDay = inspectedStall.active.daily_states[dayIdx];
+                const saved = inspectedStall.active.survived && !inspectedStall.base.survived;
+                return (
+                  <div className="space-y-2.5 text-xs">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <p className="font-bold text-slate-900">{inspectedStall.active.name}</p>
+                        <p className="text-[10px] text-slate-400">
+                          {inspectedStall.active.zone} · {inspectedStall.active.cohort}
+                        </p>
+                      </div>
+                      <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${saved ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-600"}`}>
+                        {saved ? "Saved" : inspectedStall.active.survived ? "Survived" : "Closed"}
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2">
+                      <div className="rounded-xl bg-slate-50 p-2">
+                        <span className={LABEL}>Do nothing · D{currentDayNum}</span>
+                        <span className="block text-base font-bold text-rose-600">{formatINR(bDay.cash_inr)}</span>
+                      </div>
+                      <div className="rounded-xl bg-paytm-light p-2">
+                        <span className={LABEL}>Plan · D{currentDayNum}</span>
+                        <span className="block text-base font-bold text-paytm-navy">{formatINR(aDay.cash_inr)}</span>
+                      </div>
+                    </div>
+
                     <div>
-                      <p className="font-extrabold text-slate-900">{inspectedStall.active.name}</p>
-                      <p className="text-[10px] text-slate-500">{inspectedStall.active.zone} · {inspectedStall.active.cohort}</p>
-                    </div>
-                    <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${saved ? "bg-emerald-100 text-emerald-800" : "bg-slate-100 text-slate-700"}`}>
-                      {saved ? "SAVED BY SAATHI" : inspectedStall.active.survived ? "SURVIVED" : "KO"}
-                    </span>
-                  </div>
-                  <div className="grid grid-cols-2 gap-1.5">
-                    <div className="rounded-lg bg-rose-50 p-1.5">
-                      <span className="block text-[9px] font-bold text-rose-700">Red Corner (D{currentDayNum})</span>
-                      <span className="text-sm font-extrabold text-rose-900">{formatINR(bDay.cash_inr)}</span>
-                    </div>
-                    <div className="rounded-lg bg-sky-50 p-1.5">
-                      <span className="block text-[9px] font-bold text-paytm-navy">Blue Corner (D{currentDayNum})</span>
-                      <span className="text-sm font-extrabold text-paytm-navy">{formatINR(aDay.cash_inr)}</span>
-                    </div>
-                  </div>
-                  <div className="rounded-xl bg-slate-50 p-2">
-                    <p className="text-[10px] font-bold text-slate-600">Sticky Stall Habits (Day {currentDayNum})</p>
-                    <div className="mt-1 space-y-1">
-                      {Object.entries(aDay.traits || {}).map(([tr, val]: any) => (
-                        <div key={tr} className="flex items-center gap-1.5">
-                          <span className="w-24 truncate font-mono text-[10px] text-slate-700">{tr}</span>
-                          <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-200">
-                            <div className="h-full bg-emerald-500" style={{ width: `${Math.round(Number(val) * 100)}%` }} />
+                      <div className="flex justify-between text-[10px] text-slate-400">
+                        <span>Action: <b className="text-slate-700">{aDay.action}</b></span>
+                        <span>{aDay.decision_source} · {aDay.decision_latency_ms}ms</span>
+                      </div>
+                      <div className="mt-1.5 space-y-1">
+                        {Object.entries(aDay.traits || {}).map(([tr, val]: any) => (
+                          <div key={tr} className="flex items-center gap-2">
+                            <span className="w-24 truncate text-[10px] text-slate-600">{tr}</span>
+                            <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-100">
+                              <div className="h-full rounded-full bg-emerald-500" style={{ width: `${Math.round(Number(val) * 100)}%` }} />
+                            </div>
+                            <span className="w-7 text-right text-[10px] font-semibold text-slate-700">{Math.round(Number(val) * 100)}%</span>
                           </div>
-                          <span className="w-7 text-right font-mono text-[10px] font-bold">{Math.round(Number(val) * 100)}%</span>
-                        </div>
-                      ))}
+                        ))}
+                      </div>
                     </div>
                   </div>
+                );
+              })()
+            )
+          )}
+
+          {sideTab === "notes" && (
+            <div className="max-h-48 space-y-1.5 overflow-y-auto text-[11px]">
+              {fieldNotes.map((n, i) => (
+                <div key={i} className="rounded-lg bg-slate-50 px-2.5 py-1.5 text-slate-700">
+                  <span className="mr-1.5 font-mono font-bold text-paytm-navy">D{n.day}</span>
+                  {n.text}
                 </div>
-              );
-            })()
+              ))}
+            </div>
+          )}
+
+          {sideTab === "guide" && (
+            <div className="space-y-1.5 text-[11px] text-slate-600">
+              <p className="flex items-center gap-1.5 font-bold text-slate-800">
+                <BookOpen className="h-3.5 w-3.5 text-paytm-navy" /> Habitat Legend
+              </p>
+              <p><b>!</b> Shock warning · <b>+</b> Buffer tip · <b>&gt;</b> Due action · <b>?</b> Dropped close</p>
+              <p><b>Mandi / Gas / Tech Gate:</b> Resource & demand hubs reacting live to shocks.</p>
+              <p><b>White reticle:</b> Click any pixel-art cart to follow its cash, habits & decision latency.</p>
+            </div>
           )}
         </div>
-      </div>
+      </aside>
+
+      {/* RIGHT: Dual Pixel-Art Habitats + 30-Day Cash Trajectory */}
+      <section className="space-y-3 lg:flex lg:min-h-0 lg:flex-col lg:gap-3 lg:space-y-0">
+        <div className="grid shrink-0 gap-3 lg:grid-cols-2">
+          {renderHabitatCard(basePlan, "Bazaar A · Bina Plan (Do Nothing)", "text-rose-500", false)}
+          {renderHabitatCard(activePlan, `Bazaar B · ${activePlan?.plan?.label || "Paytm Street Saathi"}`, "text-paytm-navy", true)}
+        </div>
+
+        <div className="lg:flex lg:min-h-0 lg:flex-1">
+          <div className={`${CARD} lg:flex lg:min-h-0 lg:w-full lg:flex-col`}>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className={LABEL}>Cash over 30 days (p10–p90 fan · median · ₹450 floor)</p>
+              <div className="flex gap-3 text-[11px] font-semibold">
+                <span className="text-paytm-cyan">━ {activePlan?.plan?.label}</span>
+                <span className="text-rose-500">━ Do nothing</span>
+                <span className="text-red-600">┄ ₹450</span>
+              </div>
+            </div>
+
+            {chartGeom && (
+              <svg viewBox={`0 0 ${chartGeom.W} ${chartGeom.H}`} className="mt-1.5 h-44 w-full lg:h-auto lg:min-h-0 lg:flex-1">
+                {shocks.map((sh) => (
+                  <rect
+                    key={sh.id}
+                    x={chartGeom.xAt(Math.max(0, sh.start_day - 1))}
+                    y={chartGeom.padT}
+                    width={Math.max(6, chartGeom.xAt(Math.min(29, sh.start_day - 1 + sh.duration_days)) - chartGeom.xAt(Math.max(0, sh.start_day - 1)))}
+                    height={chartGeom.innerH}
+                    fill="rgba(251, 191, 36, 0.13)"
+                  />
+                ))}
+                <path d={chartGeom.baseFanPath} fill="rgba(244, 63, 94, 0.10)" />
+                <path d={chartGeom.activeFanPath} fill="rgba(0, 186, 242, 0.15)" />
+                <line x1={chartGeom.padL} y1={chartGeom.dangerY} x2={chartGeom.W - 14} y2={chartGeom.dangerY} stroke="#DC2626" strokeWidth="1.2" strokeDasharray="4,3" />
+                <path d={chartGeom.baseMedianPath} fill="none" stroke="#F43F5E" strokeWidth="2.4" />
+                <path d={chartGeom.activeMedianPath} fill="none" stroke="#00BAF2" strokeWidth="2.8" />
+                <line x1={chartGeom.xAt(dayIdx)} y1={chartGeom.padT} x2={chartGeom.xAt(dayIdx)} y2={chartGeom.padT + chartGeom.innerH} stroke="#002970" strokeWidth="1.5" strokeDasharray="2,2" />
+                <circle cx={chartGeom.xAt(dayIdx)} cy={chartGeom.yAt(baseDay.median_cash_inr)} r="4" fill="#F43F5E" />
+                <circle cx={chartGeom.xAt(dayIdx)} cy={chartGeom.yAt(activeDay.median_cash_inr)} r="4.5" fill="#00BAF2" />
+                {[1, 5, 10, 15, 20, 25, 30].map((d) => (
+                  <text key={d} x={chartGeom.xAt(d - 1)} y={chartGeom.H - 6} textAnchor="middle" fontSize="9" fill="#94A3B8">
+                    D{d}
+                  </text>
+                ))}
+              </svg>
+            )}
+          </div>
+        </div>
+      </section>
     </div>
   );
 };
