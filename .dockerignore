@@ -8,6 +8,7 @@ tmp_audio
 frontend/node_modules
 frontend/dist
 docs
+!docs/Paytm_Street_Saathi_Video/Paytm_Street_Saathi_60s.mp4
 **/__pycache__
 .git
 .pytest_cache

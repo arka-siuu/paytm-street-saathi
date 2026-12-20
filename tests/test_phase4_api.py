@@ -122,3 +122,15 @@ def test_api_role_scoping_and_partner_inbox_and_payments(client: TestClient) -> 
     assert owner_ok.status_code == 200
     assert owner_ok.json()["money_moved"] is False
     assert owner_ok.json()["is_simulated"] is True
+
+
+def test_explainer_video_streams_with_seeking():
+    """Judge View's 60-second video is served from docs/ and supports HTTP Range (seeking, 2x skips)."""
+    from fastapi.testclient import TestClient
+
+    from backend.api.main import app
+
+    with TestClient(app) as client:
+        r = client.get("/api/media/explainer.mp4", headers={"Range": "bytes=0-1023"})
+        assert r.status_code == 206 and r.headers["content-type"] == "video/mp4"
+        assert len(r.content) == 1024 and r.headers["content-range"].startswith("bytes 0-1023/")

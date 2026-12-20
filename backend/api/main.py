@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI, HTTPException, Query, Request
-from fastapi.responses import PlainTextResponse
+from fastapi.responses import FileResponse, PlainTextResponse
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -49,7 +49,7 @@ async def _time_requests(request: Request, call_next):
         return response
     finally:
         path = request.url.path
-        if path.startswith("/api/") and not path.startswith(("/api/ops/", "/api/analytics/")):
+        if path.startswith("/api/") and not path.startswith(("/api/ops/", "/api/analytics/", "/api/media/")):
             route = getattr(request.scope.get("route"), "path", path)
             telemetry.log("http", f"{request.method} {route}", status < 500, (_t.perf_counter() - t0) * 1000,
                           status=status, op_name="api")
@@ -757,6 +757,15 @@ def agents_rec_status(rec_id: str, req: RecStatusRequest) -> dict[str, Any]:
         if not opportunity_agents.set_status(conn, rec_id, req.status):
             raise HTTPException(status_code=404, detail="Recommendation not found")
         return {"id": rec_id, "status": req.status}
+
+
+@app.get("/api/media/explainer.mp4")
+def explainer_video() -> FileResponse:
+    """The 60-second explainer, streamed from docs/ (one copy in the repo); supports seeking (HTTP Range)."""
+    path = BASE_DIR / "docs" / "Paytm_Street_Saathi_Video" / "Paytm_Street_Saathi_60s.mp4"
+    if not path.exists():
+        raise HTTPException(status_code=404, detail="Explainer video not found")
+    return FileResponse(path, media_type="video/mp4", headers={"Cache-Control": "public, max-age=3600"})
 
 
 @app.get("/api/ops/model-board")

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   ArrowRight,
   ChevronLeft,
@@ -7,8 +7,10 @@ import {
   Flame,
   Mic,
   Network,
+  Play,
   ShieldCheck,
   Users,
+  X,
 } from "lucide-react";
 
 interface Props {
@@ -135,7 +137,59 @@ const CHAPTERS: StoryChapter[] = [
 ];
 
 /** Clean 5-Chapter User Story Walkthrough (ONLY shown when Judge View is toggled ON). */
+const VIDEO_SRC = "/api/media/explainer.mp4";
+const SPEEDS = [1, 1.5, 2];
+
+/** Pop-up player for the 60-second explainer, with 1x / 1.5x / 2x speed. Esc or the backdrop closes it. */
+const ExplainerPlayer: React.FC<{ onClose: () => void }> = ({ onClose }) => {
+  const ref = useRef<HTMLVideoElement>(null);
+  const [speed, setSpeed] = useState(1);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+  const pick = (r: number) => {
+    setSpeed(r);
+    if (ref.current) ref.current.playbackRate = r;
+  };
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-4" onClick={onClose} role="dialog" aria-label="Street Saathi in 60 seconds">
+      <div className="w-full max-w-5xl overflow-hidden rounded-2xl bg-slate-900 shadow-2xl" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-center justify-between gap-3 px-4 py-2.5">
+          <p className="text-sm font-bold text-white">Street Saathi in 60 seconds</p>
+          <div className="flex items-center gap-1.5">
+            {SPEEDS.map((r) => (
+              <button
+                key={r}
+                onClick={() => pick(r)}
+                className={`rounded-lg px-2.5 py-1 text-xs font-extrabold ${speed === r ? "bg-amber-400 text-slate-900" : "bg-white/10 text-white hover:bg-white/20"}`}
+              >
+                {r}×
+              </button>
+            ))}
+            <button onClick={onClose} className="ml-2 rounded-lg bg-white/10 p-1.5 text-white hover:bg-white/20" aria-label="Close">
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+        <video
+          ref={ref}
+          src={VIDEO_SRC}
+          poster="/video/explainer-poster.jpg"
+          controls
+          autoPlay
+          playsInline
+          onLoadedMetadata={() => ref.current && (ref.current.playbackRate = speed)}
+          className="aspect-video w-full bg-black"
+        />
+      </div>
+    </div>
+  );
+};
+
 export const JudgeOverview: React.FC<Props> = ({ onOpenFeature }) => {
+  const [showVideo, setShowVideo] = useState(false);
   const [idx, setIdx] = useState(0);
   const ch = CHAPTERS[idx];
   const Icon = ch.icon;
@@ -151,6 +205,7 @@ export const JudgeOverview: React.FC<Props> = ({ onOpenFeature }) => {
 
   return (
     <div className="mx-auto flex max-w-6xl flex-col gap-4 py-2 lg:h-full lg:justify-between">
+      {showVideo && <ExplainerPlayer onClose={() => setShowVideo(false)} />}
       {/* Top Progress Strip + Chapter Dots */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
@@ -216,6 +271,23 @@ export const JudgeOverview: React.FC<Props> = ({ onOpenFeature }) => {
                   </div>
                 </div>
               ))}
+              {/* The 60-second explainer, right under the field photos */}
+              <button
+                onClick={() => setShowVideo(true)}
+                className="group flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 p-2 text-left transition hover:border-paytm-navy hover:bg-white sm:col-span-2 lg:col-span-4"
+              >
+                <span className="relative h-14 w-24 shrink-0 overflow-hidden rounded-lg bg-slate-200">
+                  <img src="/video/explainer-poster.jpg" alt="" className="h-full w-full object-cover" />
+                  <span className="absolute inset-0 flex items-center justify-center bg-black/25 transition group-hover:bg-black/10">
+                    <Play className="h-5 w-5 fill-white text-white" />
+                  </span>
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sm font-bold text-slate-900">Watch the 60-second story</span>
+                  <span className="block text-xs text-slate-500">Two vendors, a voice close, and why the partner lender decides · 1× to 2×</span>
+                </span>
+                <span className="mr-2 hidden rounded-lg bg-paytm-navy px-3 py-1.5 text-xs font-extrabold text-white sm:block">Play</span>
+              </button>
             </div>
           ) : (
             <div className="mt-5 space-y-2.5">
