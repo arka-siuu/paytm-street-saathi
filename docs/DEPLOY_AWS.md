@@ -20,6 +20,15 @@ The app uses SQLite. That is fine for a demo: the load test does about 14 closes
 - **Two months of running stays under $40.** Stop the instance when it isn't needed: a stopped instance costs only the disk and IP, about $5–6 a month.
 - **Set the budget alarm first:** Billing → Budgets → Create budget → Monthly cost budget → **$40**, with email alerts at 50%, 80% and 100%. Two budgets are free.
 
+## How it's served
+
+`up.sh` puts **CloudFront** in front of the server by default:
+- The link is `https://<id>.cloudfront.net` with Amazon's certificate. It opens on strict office or college Wi-Fi that blocks new or wildcard-DNS sites like `*.sslip.io`.
+- It stays in CloudFront's always-free tier (1 TB and 10 million requests a month).
+- The server keeps one **Elastic IP** (same price as the public IP it already has), so the link survives stop and start.
+- Port 80 accepts only CloudFront's address range.
+- `CDN=0 deploy/aws/up.sh` uses the older direct `sslip.io` + Let's Encrypt mode.
+
 ## One-command scripts (recommended)
 
 Everything the scripts create is tagged `Project=street-saathi`, so it is easy to find and delete.

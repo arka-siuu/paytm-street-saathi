@@ -11,16 +11,22 @@ Read this first when picking the work back up. It lists what works today, how to
 
 ## Live deployment (20 Dec 2026)
 
-- **URL:** https://13-127-216-56.sslip.io
-  - One `t4g.small` server in Mumbai, `i-0343ed45c93225c11`, running Docker with Caddy for HTTPS.
-  - Deployed commit `aa8a1ea` (same as `dev` and `master`).
+- **Link:** https://d3b2iounuh0ub1.cloudfront.net
+  - AWS CloudFront with Amazon's HTTPS certificate, so it opens on the office Wi-Fi.
+  - The old `sslip.io` link was blocked there by "firewall policy 26".
+- **Server:**
+  - One `t4g.small` in Mumbai (`i-0343ed45c93225c11`), fixed Elastic IP 52.66.71.44, Docker and Caddy.
+  - Only CloudFront can reach it on port 80; direct IP access is closed.
 - **Cost guards:**
   - `street-saathi-total-cap`: $50 cap with email alerts.
-  - An automatic **server stop at $45** (AWS Budgets action).
+  - An automatic **server stop at $45** (AWS Budgets action, role `street-saathi-budget-stop`).
   - **Idle auto-stop** after 3 hours of near-zero CPU.
-  - Role `street-saathi-budget-stop` lets Budgets stop the server.
-- **Running cost:** about $18/month while running. Stop it with `deploy/aws/down.sh stop`, delete everything with `deploy/aws/down.sh destroy`. After a stop or start the IP and URL change; run `deploy/aws/up.sh` again.
-- **Office network:** firewall policy 26 blocks the new site and SSH to it. Test on mobile data or another network.
+- **Running cost:** about $18/month while running; CloudFront stays in its free tier.
+- **Commands:**
+  - `deploy/aws/down.sh stop` keeps the same link.
+  - `deploy/aws/up.sh` restarts and redeploys the committed code.
+  - `deploy/aws/down.sh destroy` removes everything, including CloudFront and the Elastic IP.
+- **If SSH is blocked on a network,** `up.sh` tunnels through an EC2 Instance Connect Endpoint automatically.
 
 ## CI/CD
 
