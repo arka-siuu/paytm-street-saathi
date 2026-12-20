@@ -81,22 +81,23 @@ export default function App() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {/* Clean Judge View ON/OFF Toggle (OFF by default) */}
+            {/* Highlighted 2-Min Judge View ON/OFF Toggle (OFF by default so clean prototype loads first) */}
             <button
               onClick={() => setJudgeView((v) => !v)}
               role="switch"
               aria-checked={judgeView}
-              className={`flex items-center gap-2 rounded-full px-3 py-1.5 text-xs font-bold transition ${
+              className={`flex items-center gap-2 rounded-full px-3.5 py-1.5 text-xs font-extrabold transition active:scale-95 ${
                 judgeView
-                  ? "bg-paytm-navy text-white shadow-sm ring-2 ring-amber-400"
-                  : "border border-slate-300 bg-white text-slate-700 hover:border-paytm-navy"
+                  ? "bg-paytm-navy text-white shadow-md ring-2 ring-amber-400"
+                  : "bg-gradient-to-r from-amber-300 via-yellow-200 to-amber-300 text-slate-950 shadow-sm ring-2 ring-amber-400/80 hover:brightness-105"
               }`}
+              title="Open 2-Minute Judge User Story Walkthrough"
             >
               <Award className={`h-3.5 w-3.5 ${judgeView ? "text-amber-300" : "text-paytm-navy"}`} />
-              <span>Judge View</span>
+              <span>{judgeView ? "Judge Story: ON" : "2-Min Judge View"}</span>
               <span
                 className={`inline-flex h-4 w-7 items-center rounded-full p-0.5 transition ${
-                  judgeView ? "bg-amber-400 justify-end" : "bg-slate-300 justify-start"
+                  judgeView ? "bg-amber-400 justify-end" : "bg-paytm-navy/80 justify-start"
                 }`}
               >
                 <span className="h-3 w-3 rounded-full bg-white shadow" />
