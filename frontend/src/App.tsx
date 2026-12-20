@@ -147,7 +147,11 @@ export default function App() {
           />
         )}
         {activeTab === "arena" && <SurvivalArena initialCustomShock={arenaCustomShock} />}
-        {activeTab === "community" && <CommunityGraphView vendorId={vendorId} onJumpToTab={setActiveTab} />}
+        {activeTab === "community" && (
+          <div className="lg:h-full lg:overflow-y-auto lg:pr-1">
+            <CommunityGraphView vendorId={vendorId} onJumpToTab={setActiveTab} />
+          </div>
+        )}
         {activeTab === "ops" && (
           <OperatorConsole vendorId={vendorId} health={health} summary={summary} onRefresh={refresh} onSelectVendor={setVendorId} />
         )}

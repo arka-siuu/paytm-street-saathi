@@ -73,3 +73,22 @@ def test_sudden_situation_and_community_knowledge_graph_api(tmp_path: Path, monk
         # Ensure zero individual vendor phone numbers or VPAs leak in community graph
         assert "+91" not in str(g)
         assert "@paytm" not in str(g)
+
+
+def test_situation_counts_paytm_money_like_the_close(tmp_path):
+    """The sudden-situation check must start from cash + Paytm (money_available), not cash alone."""
+    from backend.db.database import get_conn, init_db
+    from backend.db.seed import seed_database
+    from backend.services.close_pipeline import run_voice_close
+    from backend.services.community_graph import evaluate_sudden_situation
+
+    db = tmp_path / "s.db"
+    init_db(db)
+    seed_database(db, reset=True)
+    with get_conn(db) as conn:
+        r = run_voice_close(conn, "vendor_ramesh", transcript="Aaj 1,800 cash aaya, 1,200 Paytm pe, tel aur pyaaz 900 ka liya, gas wale ko 400 dena baaki hai.",
+                            language="hi", idempotency_key="sit", provider_override="fallback_local")
+        out = evaluate_sudden_situation(conn, "vendor_ramesh", "it rained all evening, few customers came")
+        assert r["gap"]["money_available_inr"] > r["gap"]["cash_in_hand_inr"]
+        # with no shock to costs, cash + Paytm (2,350) still covers restock + dues for Ramesh
+        assert out["impact"]["projected_cash_inr"] >= r["gap"]["cash_in_hand_inr"]

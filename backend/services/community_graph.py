@@ -124,7 +124,8 @@ def evaluate_sudden_situation(
 
     if last_close:
         g = json.loads(last_close["gap_json"])
-        base_cash = int(g.get("cash_in_hand_inr", 1200))
+        # Money on hand = cash + Paytm received (same as the close's money check), not cash alone.
+        base_cash = int(g.get("money_available_inr", g.get("cash_in_hand_inr", 1200)))
         base_restock = int(g.get("tomorrow_restock_estimate_inr", 1200))
         base_dues = int(g.get("pending_dues_inr", 400))
         mismatch = last_close["reconciliation_status"] == "mismatch_flagged"
