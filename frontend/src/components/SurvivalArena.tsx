@@ -416,6 +416,7 @@ export const SurvivalArena: React.FC<Props> = ({ initialCustomShock }) => {
   ]);
   const [customInput, setCustomInput] = useState<string>("");
   const [customShock, setCustomShock] = useState<any | null>(initialCustomShock || null);
+  const [customGuardMsg, setCustomGuardMsg] = useState<string | null>(null);
   const [comparePlan, setComparePlan] = useState<string>("saathi_plan");
   const [sideTab, setSideTab] = useState<"inspector" | "notes" | "guide">("inspector");
   const [dayIdx, setDayIdx] = useState<number>(0);
@@ -509,15 +510,32 @@ export const SurvivalArena: React.FC<Props> = ({ initialCustomShock }) => {
     const text = customInput.trim();
     if (!text) return;
     const low = text.toLowerCase();
+    const isCrowd = /crowd|festival|rush|match|holiday|bheed/.test(low);
+    const isRain = /rain|barish|monsoon|storm|flood|weather/.test(low);
+    const isPrice = /oil|tel|onion|pyaaz|price|spike|mandi|veg|tomato|milk|batter|mehnga/.test(low);
+    const isGas = /gas|cylinder|stove|refill|fuel/.test(low);
+    const isCredit = /supplier|due|credit|udhaar|baaki|cash demand|rent|power/.test(low);
+
+    if (!isCrowd && !isRain && !isPrice && !isGas && !isCredit) {
+      setCustomGuardMsg("Not a stall shock — try: rain, oil +₹40, gas cylinder empty, festival crowd, or supplier due.");
+      return;
+    }
+
+    const salesMult = isCrowd ? 1.4 : isRain ? 0.65 : isGas ? 0.88 : 0.95;
+    const costMult = isPrice ? 1.28 : isCrowd ? 1.2 : isCredit ? 1.05 : 1.0;
+    const extraCost = isGas ? 400 : isPrice ? 200 : 0;
     const nextObj = {
       label: text.slice(0, 44),
       start_day: Math.min(25, Math.max(2, dayIdx + 1)),
       duration_days: 5,
-      sales_mult: /crowd|festival|rush/.test(low) ? 1.4 : /rain|barish|monsoon/.test(low) ? 0.65 : 0.85,
-      cost_mult: /oil|onion|price|spike|gas|cylinder/.test(low) ? 1.28 : 1.12,
-      extra_cost_inr: /gas|cylinder/.test(low) ? 400 : /oil|onion/.test(low) ? 200 : 100,
-      due_pressure: /supplier|due|credit|gas|cylinder/.test(low),
+      sales_mult: salesMult,
+      cost_mult: costMult,
+      extra_cost_inr: extraCost,
+      due_pressure: isCredit || isGas,
     };
+    setCustomGuardMsg(
+      `Applied D${nextObj.start_day}–D${nextObj.start_day + 4}: Sales ${Math.round((salesMult - 1) * 100)}%, Cost +${Math.round((costMult - 1) * 100)}%${extraCost ? `, +₹${extraCost}/d` : ""}`,
+    );
     setCustomShock(nextObj);
     runLiveArena(seed, shocks, nextObj, true);
   };
@@ -819,7 +837,10 @@ export const SurvivalArena: React.FC<Props> = ({ initialCustomShock }) => {
             <input
               type="text"
               value={customInput}
-              onChange={(e) => setCustomInput(e.target.value)}
+              onChange={(e) => {
+                setCustomInput(e.target.value);
+                if (customGuardMsg) setCustomGuardMsg(null);
+              }}
               placeholder="Merchant shock (e.g. Oil +₹40, Cylinder)"
               className="min-w-0 flex-1 rounded-lg border border-slate-200 px-2.5 py-1 text-xs"
             />
@@ -827,6 +848,17 @@ export const SurvivalArena: React.FC<Props> = ({ initialCustomShock }) => {
               Apply
             </button>
           </form>
+          {customGuardMsg && (
+            <p
+              className={`mt-1.5 rounded-lg px-2 py-1 text-[10px] font-semibold ${
+                customGuardMsg.startsWith("Applied")
+                  ? "bg-emerald-50 text-emerald-800"
+                  : "bg-rose-50 text-rose-700"
+              }`}
+            >
+              {customGuardMsg}
+            </p>
+          )}
         </div>
 
         {/* Jevolution Sidebar Tabs: Follow Inspector | Field Notes | Field Guide */}
@@ -867,9 +899,10 @@ export const SurvivalArena: React.FC<Props> = ({ initialCustomShock }) => {
               (() => {
                 const bDay = inspectedStall.base.daily_states[dayIdx];
                 const aDay = inspectedStall.active.daily_states[dayIdx];
+                const attrs = inspectedStall.active.attributes;
                 const saved = inspectedStall.active.survived && !inspectedStall.base.survived;
                 return (
-                  <div className="space-y-2.5 text-xs">
+                  <div className="space-y-2 text-xs">
                     <div className="flex items-center justify-between">
                       <div>
                         <p className="font-bold text-slate-900">{inspectedStall.active.name}</p>
@@ -882,23 +915,72 @@ export const SurvivalArena: React.FC<Props> = ({ initialCustomShock }) => {
                       </span>
                     </div>
 
-                    <div className="grid grid-cols-2 gap-2">
-                      <div className="rounded-xl bg-slate-50 p-2">
-                        <span className={LABEL}>Do nothing · D{currentDayNum}</span>
-                        <span className="block text-base font-bold text-rose-600">{formatINR(bDay.cash_inr)}</span>
+                    {/* Stall Object Ground-Truth Attributes */}
+                    {attrs && (
+                      <div className="flex flex-wrap gap-1 text-[10px] text-slate-500">
+                        <span className="rounded bg-slate-100 px-1.5 py-0.5">Start {formatINR(attrs.start_cash_inr)}</span>
+                        <span className="rounded bg-slate-100 px-1.5 py-0.5">Base {formatINR(attrs.base_sales_inr)}/d</span>
+                        <span className="rounded bg-slate-100 px-1.5 py-0.5">Rent/Home {formatINR(attrs.fixed_overhead_inr)}/d</span>
+                        <span className="rounded bg-slate-100 px-1.5 py-0.5">Floor {formatINR(attrs.min_operating_cash_inr)}</span>
                       </div>
-                      <div className="rounded-xl bg-paytm-light p-2">
-                        <span className={LABEL}>Plan · D{currentDayNum}</span>
-                        <span className="block text-base font-bold text-paytm-navy">{formatINR(aDay.cash_inr)}</span>
+                    )}
+
+                    {/* Day N Accounting Diff Table (Bina Plan vs Saathi Plan) */}
+                    <div className="overflow-hidden rounded-xl border border-slate-100 text-[10px]">
+                      <div className="grid grid-cols-3 bg-slate-50 px-2 py-1 font-bold text-slate-500">
+                        <span>Day {currentDayNum} Ledger</span>
+                        <span className="text-right text-rose-600">Bina Plan</span>
+                        <span className="text-right text-paytm-navy">Saathi Plan</span>
                       </div>
+                      <div className="divide-y divide-slate-100 px-2">
+                        <div className="grid grid-cols-3 py-1">
+                          <span className="text-slate-600">Sales</span>
+                          <span className="text-right font-mono">{formatINR(bDay.sales_inr)}</span>
+                          <span className="text-right font-mono font-bold text-emerald-700">{formatINR(aDay.sales_inr)}</span>
+                        </div>
+                        <div className="grid grid-cols-3 py-1">
+                          <span className="text-slate-600">Mandi Cost</span>
+                          <span className="text-right font-mono">−{formatINR(bDay.cost_inr)}</span>
+                          <span className="text-right font-mono font-bold text-paytm-navy">−{formatINR(aDay.cost_inr)}</span>
+                        </div>
+                        <div className="grid grid-cols-3 py-1">
+                          <span className="text-slate-600">Rent + Home</span>
+                          <span className="text-right font-mono">−{formatINR(bDay.fixed_overhead_inr ?? 650)}</span>
+                          <span className="text-right font-mono">−{formatINR(aDay.fixed_overhead_inr ?? 650)}</span>
+                        </div>
+                        <div className="grid grid-cols-3 py-1">
+                          <span className="text-slate-600">Penalties</span>
+                          <span className="text-right font-mono text-rose-600">−{formatINR(bDay.penalty_inr ?? 0)}</span>
+                          <span className="text-right font-mono text-emerald-700">−{formatINR(aDay.penalty_inr ?? 0)}</span>
+                        </div>
+                        <div className="grid grid-cols-3 bg-slate-50/70 py-1 font-bold">
+                          <span className="text-slate-800">Cash Balance</span>
+                          <span className="text-right font-mono text-rose-600">{formatINR(bDay.cash_inr)}</span>
+                          <span className="text-right font-mono text-paytm-navy">{formatINR(aDay.cash_inr)}</span>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Exact Plain-English Causal Reason for Day N */}
+                    <div className="space-y-1 text-[10px]">
+                      {bDay.reason_text && (
+                        <p className="rounded-lg bg-rose-50 px-2 py-1 text-rose-800">
+                          <b>Why Bina Plan lost:</b> {bDay.reason_text}
+                        </p>
+                      )}
+                      {aDay.reason_text && (
+                        <p className="rounded-lg bg-sky-50 px-2 py-1 text-paytm-navy">
+                          <b>Why Saathi held:</b> {aDay.reason_text}
+                        </p>
+                      )}
                     </div>
 
                     <div>
                       <div className="flex justify-between text-[10px] text-slate-400">
-                        <span>Action: <b className="text-slate-700">{aDay.action}</b></span>
+                        <span>Habits · D{currentDayNum}</span>
                         <span>{aDay.decision_source} · {aDay.decision_latency_ms}ms</span>
                       </div>
-                      <div className="mt-1.5 space-y-1">
+                      <div className="mt-1 space-y-1">
                         {Object.entries(aDay.traits || {}).map(([tr, val]: any) => (
                           <div key={tr} className="flex items-center gap-2">
                             <span className="w-24 truncate text-[10px] text-slate-600">{tr}</span>
@@ -947,7 +1029,8 @@ export const SurvivalArena: React.FC<Props> = ({ initialCustomShock }) => {
           {renderHabitatCard(activePlan, `Bazaar B · ${activePlan?.plan?.label || "Paytm Street Saathi"}`, "text-paytm-navy", true)}
         </div>
 
-        <div className="lg:flex lg:min-h-0 lg:flex-1">
+        <div className="grid gap-3 lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)]">
+          {/* 30-Day Cash Trajectory */}
           <div className={`${CARD} lg:flex lg:min-h-0 lg:w-full lg:flex-col`}>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className={LABEL}>Cash over 30 days (p10–p90 fan · median · ₹450 floor)</p>
@@ -986,6 +1069,71 @@ export const SurvivalArena: React.FC<Props> = ({ initialCustomShock }) => {
               </svg>
             )}
           </div>
+
+          {/* CAUSAL EXPLAINABILITY PANEL: WHY SAATHI PLAN BEATS DO NOTHING (Rupee-by-Rupee Ground Truth) */}
+          {baseDay && activeDay && (() => {
+            const salesGain = (activeDay.avg_cum_sales_inr ?? 0) - (baseDay.avg_cum_sales_inr ?? 0);
+            const costSaved = (baseDay.avg_cum_cost_inr ?? 0) - (activeDay.avg_cum_cost_inr ?? 0);
+            const penSaved = (baseDay.avg_cum_penalty_inr ?? 0) - (activeDay.avg_cum_penalty_inr ?? 0);
+            const netAdvantage = (activeDay.median_cash_inr ?? 0) - (baseDay.median_cash_inr ?? 0);
+            const maxBar = Math.max(1, Math.abs(salesGain), Math.abs(costSaved), Math.abs(penSaved));
+            const drivers = [
+              {
+                label: "Stockout sales protected",
+                why: "Do Nothing loses 16% sales whenever morning cash falls short",
+                val: salesGain,
+                color: "bg-sky-500",
+              },
+              {
+                label: "Perishable mandi stock saved",
+                why: "Saathi gap alert trims perishable buying 18% before shock",
+                val: costSaved,
+                color: "bg-emerald-500",
+              },
+              {
+                label: "Late gas & drift fees avoided",
+                why: "Early ₹250 due pay & close nudge avoid ₹180–₹190 penalties",
+                val: penSaved,
+                color: "bg-amber-500",
+              },
+            ];
+            return (
+              <div className={`${CARD} flex flex-col justify-between`}>
+                <div>
+                  <div className="flex items-center justify-between gap-2">
+                    <p className={LABEL}>Why Saathi Beats Do Nothing · Day {currentDayNum}</p>
+                    <span className="rounded-full bg-emerald-50 px-2 py-0.5 font-mono text-[11px] font-bold text-emerald-700">
+                      {netAdvantage >= 0 ? "+" : ""}{formatINR(netAdvantage)} median
+                    </span>
+                  </div>
+
+                  <div className="mt-2.5 space-y-2">
+                    {drivers.map((d) => (
+                      <div key={d.label} className="text-[11px]">
+                        <div className="flex items-center justify-between font-semibold">
+                          <span className="text-slate-800">{d.label}</span>
+                          <span className={`font-mono font-bold ${d.val >= 0 ? "text-emerald-700" : "text-rose-600"}`}>
+                            {d.val >= 0 ? "+" : ""}{formatINR(d.val)}
+                          </span>
+                        </div>
+                        <div className="mt-0.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
+                          <div
+                            className={`h-full rounded-full ${d.color} transition-all duration-300`}
+                            style={{ width: `${Math.min(100, Math.round((Math.abs(d.val) / maxBar) * 100))}%` }}
+                          />
+                        </div>
+                        <p className="mt-0.5 text-[10px] text-slate-400">{d.why}</p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="mt-2 border-t border-slate-100 pt-2 text-[10px] text-slate-500">
+                  <b>Ground-truth formula:</b> Cash = Start + Sales − Mandi Stock − <b>₹650/d Rent &amp; Home</b> − Penalties. Buffer reserve today: <b>{formatINR(activeDay.avg_buffer_inr ?? 0)}</b>.
+                </div>
+              </div>
+            );
+          })()}
         </div>
       </section>
     </div>
