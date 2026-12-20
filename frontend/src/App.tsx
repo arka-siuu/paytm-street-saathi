@@ -63,7 +63,7 @@ export default function App() {
   };
 
   const laptop = judgeView || activeTab !== "vendor";
-  const width = laptop ? "max-w-[1680px]" : "max-w-6xl";
+  const width = laptop ? "max-w-[1680px]" : "max-w-[1460px]";
 
   return (
     <div className={laptop ? "theme-detect min-h-screen lg:flex lg:h-screen lg:flex-col lg:overflow-hidden" : "min-h-screen bg-slate-100"}>

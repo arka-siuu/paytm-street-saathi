@@ -2,7 +2,9 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
   AlertTriangle,
   BookOpen,
+  CheckCircle2,
   CloudRain,
+  Compass,
   CreditCard,
   FastForward,
   Flame,
@@ -1053,14 +1055,14 @@ export const SurvivalArena: React.FC<Props> = ({ initialCustomShock }) => {
         </div>
       </aside>
 
-      {/* RIGHT: Dual Pixel-Art Habitats + 30-Day Cash Trajectory */}
-      <section className="space-y-3 lg:flex lg:min-h-0 lg:flex-col lg:gap-3 lg:space-y-0">
+      {/* RIGHT: Dual Pixel-Art Habitats + 30-Day Cash Trajectory + Actionable Playbook */}
+      <section className="space-y-3 lg:flex lg:min-h-0 lg:flex-col lg:gap-3 lg:space-y-0 lg:overflow-y-auto lg:pr-0.5">
         <div className="grid shrink-0 gap-3 lg:grid-cols-2">
           {renderHabitatCard(basePlan, "Bazaar A · Bina Plan (Do Nothing)", "text-rose-500", false)}
           {renderHabitatCard(activePlan, `Bazaar B · ${activePlan?.plan?.label || "Paytm Street Saathi"}`, "text-paytm-navy", true)}
         </div>
 
-        <div className="grid gap-3 lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)]">
+        <div className="grid shrink-0 gap-3 lg:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)]">
           {/* 30-Day Cash Trajectory */}
           <div className={`${CARD} lg:flex lg:min-h-0 lg:w-full lg:flex-col`}>
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1166,6 +1168,158 @@ export const SurvivalArena: React.FC<Props> = ({ initialCustomShock }) => {
             );
           })()}
         </div>
+
+        {/* WHAT TO DO NOW: Deterministic Saathi Action Playbook (Tailored to Active Shocks & Custom Scenario) */}
+        {data && basePlan && activePlan && baseDay && activeDay && (() => {
+          const dangerFloor = data.danger_line_inr || 450;
+          const survivalLift = (activePlan.survived_out_of_100 ?? 0) - (basePlan.survived_out_of_100 ?? 0);
+          const endingLift = (activePlan.median_ending_cash_inr ?? 0) - (basePlan.median_ending_cash_inr ?? 0);
+          const worstBaseDay = basePlan.worst_day?.day ?? 15;
+          const avgBufferToday = Math.round(activeDay.avg_buffer_inr ?? 0);
+          const dailySetAsideRec = Math.max(100, Math.min(300, Math.round((avgBufferToday / Math.max(1, currentDayNum)) / 25) * 25 || 150));
+
+          // Rank all 4 simulated plans deterministically by survival rate, then median ending cash
+          const rankedPlans = Object.entries(data.plans || {})
+            .map(([key, p]: [string, any]) => ({
+              key,
+              label: p?.plan?.label || key,
+              survived: p?.survived_out_of_100 ?? 0,
+              medianEnd: p?.median_ending_cash_inr ?? 0,
+            }))
+            .sort((a, b) => (b.survived - a.survived) || (b.medianEnd - a.medianEnd));
+          const bestPlan = rankedPlans[0];
+
+          const shockIds = shocks.map((s) => s.id);
+          const firstMonsoon = shocks.find((s) => s.id === "monsoon_drop");
+          const firstSpike = shocks.find((s) => s.id === "ingredient_spike");
+          const firstCrunch = shocks.find((s) => s.id === "credit_crunch");
+          const firstFestival = shocks.find((s) => s.id === "festival_rush");
+
+          // Tailored operational recommendation based on exact active shocks / custom scenario
+          let shockActionTitle = "Lock daily buffer & split morning mandi buying";
+          let shockActionBody = `Keep at least ${formatINR(dangerFloor)} untouched as stall floor. Trim slow-moving perishable prep by 18% whenever daily sales dip.`;
+
+          if (customShock) {
+            const cLabel = scenarioEvidence?.category || customShock.label || "Custom shock";
+            const cStart = customShock.start_day ?? 4;
+            const cEnd = cStart + (customShock.duration_days ?? 4) - 1;
+            const salesPct = Math.round(((customShock.sales_mult ?? 1) - 1) * 100);
+            const extraCost = customShock.extra_cost_inr ?? 0;
+            shockActionTitle = `Prepare for "${cLabel}" (Days ${cStart}–${cEnd})`;
+            shockActionBody =
+              salesPct < -5
+                ? `Projected sales drop (${salesPct}%)${extraCost > 0 ? ` plus +${formatINR(extraCost)}/d cash drain` : ""}: cut perishable mandi purchase 20% before Day ${cStart}, pause non-essential buys, and hold ${formatINR(Math.max(dangerFloor, extraCost * 2))} liquid.`
+                : extraCost > 0
+                  ? `Extra daily cash drain (+${formatINR(extraCost)}/d): lock ${formatINR(dailySetAsideRec)}/day buffer early and split supplier payments to avoid hitting the ${formatINR(dangerFloor)} shut-down floor.`
+                  : `Demand / cost shift detected: pre-check oil & gas stock before Day ${cStart} and keep working cash above ${formatINR(dangerFloor)}.`;
+          } else if (shockIds.includes("monsoon_drop") && shockIds.includes("ingredient_spike")) {
+            shockActionTitle = `Double-shock defence (Rain D${firstMonsoon?.start_day} + Oil Spike D${firstSpike?.start_day})`;
+            shockActionBody = `Cut perishable vegetables & batter by 18% ahead of rain (D${firstMonsoon?.start_day}), then switch to smaller 2-day oil/dry-stock lots during the D${firstSpike?.start_day} mandi price spike.`;
+          } else if (shockIds.includes("monsoon_drop")) {
+            shockActionTitle = `Monsoon rain playbook (before Day ${firstMonsoon?.start_day})`;
+            shockActionBody = `Reduce perishable prep 18–20% on wet days and push higher-margin evening chai/hot snacks to protect cash flow.`;
+          } else if (shockIds.includes("ingredient_spike")) {
+            shockActionTitle = `Oil & mandi spike playbook (before Day ${firstSpike?.start_day})`;
+            shockActionBody = `Avoid bulk cash lockup — split mandi restock into smaller lots and trim low-margin fried batch size until prices settle.`;
+          } else if (shockIds.includes("credit_crunch")) {
+            shockActionTitle = `Supplier credit crunch playbook (before Day ${firstCrunch?.start_day})`;
+            shockActionBody = `Pay ₹250 supplier dues 24h early so gas cylinder & dry-stock supply stays uninterrupted without ₹180–₹190 late fees.`;
+          } else if (shockIds.includes("festival_rush")) {
+            shockActionTitle = `Festival surge playbook (before Day ${firstFestival?.start_day})`;
+            shockActionBody = `Pre-book extra dry stock for rush volume while keeping ${formatINR(dangerFloor)} operating cash untouched for post-festival slowdown.`;
+          } else if (shockIds.includes("missed_closes")) {
+            shockActionTitle = "Stop silent cash drift (Missed Closes)";
+            shockActionBody = "Complete a 30-second voice close every night — 2+ missed nights hide cash leakage and trigger surprise supplier dues.";
+          }
+
+          const steps = [
+            {
+              tag: "1 · Tonight's Cash Rule",
+              title: `Set aside ~${formatINR(dailySetAsideRec)}/day above ${formatINR(dangerFloor)} floor`,
+              body: `By Day ${currentDayNum}, Saathi stalls hold ${formatINR(avgBufferToday)} average buffer reserve — lifting 30-day survival by ${survivalLift >= 0 ? "+" : ""}${survivalLift}/100 bad months.`,
+            },
+            {
+              tag: "2 · Shock-Specific Move",
+              title: shockActionTitle,
+              body: shockActionBody,
+            },
+            {
+              tag: "3 · Danger Window Watch",
+              title: `Watch Day ${worstBaseDay} — peak cash crunch`,
+              body: `Unplanned stalls hit their worst trough on Day ${worstBaseDay}. ${activePlan.plan.label} finishes ${endingLift >= 0 ? "+" : ""}${formatINR(endingLift)} ahead in median cash (${formatINR(activePlan.median_ending_cash_inr)} vs ${formatINR(basePlan.median_ending_cash_inr)}).`,
+            },
+          ];
+
+          return (
+            <div className={`${CARD} shrink-0 border-paytm-cyan/40 bg-gradient-to-br from-white via-white to-sky-50/50`}>
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2.5">
+                <div className="flex items-center gap-2">
+                  <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-paytm-navy text-paytm-cyan">
+                    <Compass className="h-4 w-4" />
+                  </div>
+                  <div>
+                    <p className="text-xs font-extrabold text-paytm-navy">
+                      What To Do Now · Saathi Action Playbook
+                    </p>
+                    <p className="text-[10px] text-slate-500">
+                      Concrete merchant actions derived deterministically from this simulation · Not a prediction or credit advice
+                    </p>
+                  </div>
+                </div>
+
+                {/* Best Plan deterministic selector */}
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {rankedPlans.slice(0, 3).map((rp, i) => {
+                    const isBest = i === 0;
+                    const isSelected = comparePlan === rp.key;
+                    return (
+                      <button
+                        key={rp.key}
+                        type="button"
+                        disabled={rp.key === "do_nothing"}
+                        onClick={() => rp.key !== "do_nothing" && setComparePlan(rp.key)}
+                        className={`flex items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-bold transition ${
+                          isSelected
+                            ? "bg-paytm-navy text-white"
+                            : isBest
+                              ? "bg-emerald-50 text-emerald-800 ring-1 ring-emerald-300 hover:bg-emerald-100"
+                              : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                        }`}
+                      >
+                        {isBest && <CheckCircle2 className="h-3 w-3 text-emerald-500" />}
+                        {isBest ? `#1 ${rp.label}` : rp.label}: {rp.survived}/100
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="mt-2.5 grid gap-2.5 md:grid-cols-3">
+                {steps.map((st) => (
+                  <div key={st.tag} className="rounded-xl border border-slate-200/80 bg-white p-3">
+                    <p className="text-[10px] font-extrabold uppercase tracking-wide text-paytm-cyan">{st.tag}</p>
+                    <p className="mt-0.5 text-xs font-extrabold text-slate-900">{st.title}</p>
+                    <p className="mt-1 text-[11px] leading-snug text-slate-600">{st.body}</p>
+                  </div>
+                ))}
+              </div>
+              {bestPlan && bestPlan.key !== comparePlan && bestPlan.key !== "do_nothing" && (
+                <div className="mt-2 flex items-center justify-between rounded-lg bg-emerald-50 px-3 py-1.5 text-[11px] text-emerald-900">
+                  <span>
+                    <b>Top-performing plan for this shock mix:</b> {bestPlan.label} ({bestPlan.survived}/100 survived, {formatINR(bestPlan.medianEnd)} median cash).
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setComparePlan(bestPlan.key)}
+                    className="rounded-md bg-emerald-700 px-2.5 py-1 text-[10px] font-bold text-white hover:bg-emerald-800"
+                  >
+                    Switch to {bestPlan.label}
+                  </button>
+                </div>
+              )}
+            </div>
+          );
+        })()}
       </section>
     </div>
   );

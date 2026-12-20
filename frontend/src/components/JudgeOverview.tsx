@@ -5,11 +5,13 @@ import {
   ChevronRight,
   Cpu,
   Flame,
+  Maximize2,
   Mic,
   Network,
   Play,
   ShieldCheck,
   Users,
+  X,
 } from "lucide-react";
 
 interface Props {
@@ -156,61 +158,73 @@ const InlinePlayer: React.FC = () => {
     if (ref.current) ref.current.playbackRate = r;
   };
   return (
-    <div className="flex w-full items-start justify-center lg:col-span-3 lg:min-h-0">
-    <div className="relative aspect-video w-full overflow-hidden rounded-xl bg-slate-950 shadow-lg ring-1 ring-slate-800 lg:max-h-full">
-      <video
-        ref={ref}
-        src={VIDEO_SRC}
-        poster="/video/explainer-poster.jpg"
-        preload="metadata"
-        playsInline
-        controls={started}
-        onPlay={() => setStarted(true)}
-        onLoadedMetadata={() => ref.current && (ref.current.playbackRate = speed)}
-        className="absolute inset-0 h-full w-full object-contain"
-      />
-      {!started && (
-        <button onClick={play} aria-label="Play the 60-second story" className="group absolute inset-0 flex items-center justify-center bg-black/30 transition hover:bg-black/20">
-          <span className="flex h-20 w-20 items-center justify-center rounded-full bg-white/95 shadow-2xl ring-4 ring-white/30 transition group-hover:scale-105">
-            <Play className="ml-1 h-9 w-9 fill-paytm-navy text-paytm-navy" />
-          </span>
-          <span className="absolute bottom-3 left-4 rounded-md bg-black/60 px-2 py-1 text-xs font-bold text-white">Street Saathi in 60 seconds · 1:00</span>
-        </button>
-      )}
-      <div className="absolute right-3 top-3 flex gap-1 rounded-lg bg-black/55 p-1">
-        {SPEEDS.map((r) => (
-          <button
-            key={r}
-            onClick={() => pick(r)}
-            className={`rounded-md px-2 py-0.5 text-xs font-extrabold ${speed === r ? "bg-amber-400 text-slate-900" : "text-white hover:bg-white/20"}`}
-          >
-            {r}×
+    <div className="flex w-full flex-col gap-3">
+      <div className="relative aspect-video w-full overflow-hidden rounded-xl bg-slate-950 shadow-lg ring-1 ring-slate-800">
+        <video
+          ref={ref}
+          src={VIDEO_SRC}
+          poster="/video/explainer-poster.jpg"
+          preload="metadata"
+          playsInline
+          controls={started}
+          onPlay={() => setStarted(true)}
+          onLoadedMetadata={() => ref.current && (ref.current.playbackRate = speed)}
+          className="absolute inset-0 h-full w-full object-contain"
+        />
+        {!started && (
+          <button onClick={play} aria-label="Play the 60-second story" className="group absolute inset-0 flex items-center justify-center bg-black/30 transition hover:bg-black/20">
+            <span className="flex h-20 w-20 items-center justify-center rounded-full bg-white/95 shadow-2xl ring-4 ring-white/30 transition group-hover:scale-105">
+              <Play className="ml-1 h-9 w-9 fill-paytm-navy text-paytm-navy" />
+            </span>
+            <span className="absolute bottom-3 left-4 rounded-md bg-black/60 px-2 py-1 text-xs font-bold text-white">Street Saathi in 60 seconds · 1:00</span>
           </button>
-        ))}
+        )}
+        <div className="absolute right-3 top-3 flex gap-1 rounded-lg bg-black/55 p-1">
+          {SPEEDS.map((r) => (
+            <button
+              key={r}
+              onClick={() => pick(r)}
+              className={`rounded-md px-2 py-0.5 text-xs font-extrabold ${speed === r ? "bg-amber-400 text-slate-900" : "text-white hover:bg-white/20"}`}
+            >
+              {r}×
+            </button>
+          ))}
+        </div>
       </div>
-    </div>
+      <div className="rounded-xl border border-sky-100 bg-sky-50/70 px-3.5 py-2.5 text-xs text-slate-700">
+        <p className="font-bold text-paytm-navy">From Bengaluru streets to working prototype</p>
+        <p className="mt-0.5 leading-relaxed text-slate-600">
+          Click any field photo on the left to inspect full-size, or watch the 60-second walkthrough above. Every screen in this prototype maps directly to a pain reported at these carts.
+        </p>
+      </div>
     </div>
   );
 };
 
 export const JudgeOverview: React.FC<Props> = ({ onOpenFeature }) => {
   const [idx, setIdx] = useState(0);
+  const [lightbox, setLightbox] = useState<(typeof FIELD_PHOTOS)[number] | null>(null);
   const ch = CHAPTERS[idx];
   const Icon = ch.icon;
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setLightbox(null);
+        return;
+      }
+      if (lightbox) return;
       if (e.key === "ArrowRight") setIdx((i) => Math.min(CHAPTERS.length - 1, i + 1));
       else if (e.key === "ArrowLeft") setIdx((i) => Math.max(0, i - 1));
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [lightbox]);
 
   return (
-    <div className="mx-auto flex max-w-6xl flex-col gap-4 py-2 lg:h-full lg:justify-between">
+    <div className="mx-auto flex max-w-7xl flex-col gap-4 py-2 lg:h-full lg:overflow-y-auto lg:pr-1">
       {/* Top Progress Strip + Chapter Dots */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
           <span className="rounded-full bg-paytm-navy px-2.5 py-1 font-mono text-[11px] font-bold text-white">
             {ch.time}
@@ -233,8 +247,8 @@ export const JudgeOverview: React.FC<Props> = ({ onOpenFeature }) => {
       </div>
 
       {/* Main Story Card */}
-      <div className="flex flex-1 flex-col justify-between rounded-2xl border border-slate-200 bg-white p-6 shadow-sm lg:min-h-0">
-        <div className={idx === 0 ? "flex flex-col lg:min-h-0 lg:flex-1" : ""}>
+      <div className="flex flex-1 flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+        <div>
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div className="max-w-3xl">
               <h2 className="text-2xl font-extrabold leading-snug text-slate-900">{ch.headline}</h2>
@@ -251,7 +265,7 @@ export const JudgeOverview: React.FC<Props> = ({ onOpenFeature }) => {
           </div>
 
           {/* 3 Clean Key Metrics */}
-          <div className="mt-5 grid gap-3 sm:grid-cols-3">
+          <div className="mt-4 grid gap-3 sm:grid-cols-3">
             {ch.metrics.map((m, i) => (
               <div key={i} className="rounded-xl border border-slate-100 bg-slate-50 px-4 py-3">
                 <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">{m.label}</p>
@@ -260,23 +274,37 @@ export const JudgeOverview: React.FC<Props> = ({ onOpenFeature }) => {
             ))}
           </div>
 
-          {/* Chapter 1 shows the 4 Real Bengaluru Field Photos Hero; Chapters 2-5 show 3 crisp story beats */}
+          {/* Chapter 1 shows Large Real Bengaluru Field Photos + 60s Inline Explainer; Chapters 2-5 show 3 crisp story beats */}
           {idx === 0 ? (
-            <div className="mt-4 grid gap-4 lg:min-h-0 lg:flex-1 lg:grid-cols-5">
-            <div className="grid content-start gap-3 sm:grid-cols-2 lg:col-span-2">
-              {FIELD_PHOTOS.map((p, i) => (
-                <div key={i} className="overflow-hidden rounded-xl border border-slate-200 bg-slate-50">
-                  <div className="h-28 w-full bg-slate-200 lg:h-20">
-                    <img src={p.img} alt={p.title} className="h-full w-full object-cover object-top" />
-                  </div>
-                  <div className="px-2.5 py-2">
-                    <p className="text-xs font-bold text-slate-900">{p.title}</p>
-                    <p className="mt-0.5 text-[11px] text-slate-500">{p.note}</p>
-                  </div>
-                </div>
-              ))}
-            </div>
-            <InlinePlayer />
+            <div className="mt-5 grid items-start gap-5 lg:grid-cols-12">
+              <div className="grid gap-3.5 sm:grid-cols-2 lg:col-span-7">
+                {FIELD_PHOTOS.map((p, i) => (
+                  <button
+                    key={i}
+                    type="button"
+                    onClick={() => setLightbox(p)}
+                    className="group overflow-hidden rounded-2xl border border-slate-200 bg-slate-50 text-left shadow-sm transition hover:border-paytm-cyan hover:shadow-md"
+                  >
+                    <div className="relative h-48 w-full overflow-hidden bg-slate-200 sm:h-52">
+                      <img
+                        src={p.img}
+                        alt={p.title}
+                        className="h-full w-full object-cover object-[center_22%] transition duration-300 group-hover:scale-105"
+                      />
+                      <span className="absolute right-2.5 top-2.5 flex items-center gap-1 rounded-full bg-slate-900/70 px-2 py-1 text-[10px] font-bold text-white opacity-85 transition group-hover:bg-paytm-navy group-hover:opacity-100">
+                        <Maximize2 className="h-3 w-3" /> Zoom
+                      </span>
+                    </div>
+                    <div className="px-3.5 py-2.5">
+                      <p className="text-sm font-extrabold text-slate-900">{p.title}</p>
+                      <p className="mt-0.5 text-xs leading-snug text-slate-600">{p.note}</p>
+                    </div>
+                  </button>
+                ))}
+              </div>
+              <div className="lg:col-span-5">
+                <InlinePlayer />
+              </div>
             </div>
           ) : (
             <div className="mt-5 space-y-2.5">
@@ -290,8 +318,8 @@ export const JudgeOverview: React.FC<Props> = ({ onOpenFeature }) => {
           )}
         </div>
 
-        {/* Bottom Prev / Next Story Controls (Large & Prominent for Stage & Judges) */}
-        <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-4">
+        {/* Bottom Prev / Next Story Controls (Cleanly separated, never overlaps photos) */}
+        <div className="mt-6 flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-4">
           <button
             disabled={idx === 0}
             onClick={() => setIdx((i) => Math.max(0, i - 1))}
@@ -321,6 +349,35 @@ export const JudgeOverview: React.FC<Props> = ({ onOpenFeature }) => {
           )}
         </div>
       </div>
+
+      {/* Full-size Photo Lightbox Modal */}
+      {lightbox && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/85 p-4 backdrop-blur-sm"
+          onClick={() => setLightbox(null)}
+        >
+          <div
+            className="relative max-h-[90vh] w-full max-w-4xl overflow-hidden rounded-2xl bg-white shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              onClick={() => setLightbox(null)}
+              aria-label="Close photo"
+              className="absolute right-3 top-3 z-10 flex h-9 w-9 items-center justify-center rounded-full bg-slate-900/75 text-white transition hover:bg-slate-900"
+            >
+              <X className="h-5 w-5" />
+            </button>
+            <div className="bg-slate-950">
+              <img src={lightbox.img} alt={lightbox.title} className="mx-auto max-h-[72vh] w-full object-contain" />
+            </div>
+            <div className="px-5 py-4">
+              <p className="text-base font-extrabold text-paytm-navy">{lightbox.title}</p>
+              <p className="mt-1 text-sm text-slate-600">{lightbox.note}</p>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

@@ -1,8 +1,11 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
   AlertTriangle,
+  ArrowRight,
   Check,
   ChevronRight,
+  Compass,
+  Flame,
   History,
   Home,
   Keyboard,
@@ -698,7 +701,7 @@ export const VendorView: React.FC<Props> = ({ vendorId, summary, clips, onRefres
   ];
 
   return (
-    <div className="flex flex-col items-start justify-center gap-6 pb-10 lg:flex-row">
+    <div className="flex flex-col items-start justify-center gap-5 pb-10 lg:flex-row">
       {/* ---------------- Phone ---------------- */}
       <div className="mx-auto w-full max-w-[390px] shrink-0 lg:mx-0">
         <div lang={lang} className="vendor-app flex h-[780px] flex-col overflow-hidden rounded-[2.5rem] border-[10px] border-slate-900 bg-white shadow-2xl">
@@ -768,6 +771,15 @@ export const VendorView: React.FC<Props> = ({ vendorId, summary, clips, onRefres
         </div>
       </div>
 
+      {/* ---------------- Saathi Recommendation Analyser (Live Deterministic Action & Math Breakdown) ---------------- */}
+      <RecommendationAnalyser
+        summary={summary}
+        latestClose={latestClose}
+        ledger={ledger}
+        onJumpToTab={onJumpToTab}
+        onSimulateSituation={onSimulateSituation}
+      />
+
       {/* ---------------- Presenter panel (only shown in Judge View; hidden in pure Vendor User View!) ---------------- */}
       {judgeView && (
         <PresenterPanel
@@ -798,6 +810,246 @@ const QUICK_SITUATIONS = [
   { id: "cylinder_empty", label: "🔥 Cylinder empty" },
   { id: "festival_crowd", label: "🎉 Crowd surge" },
 ];
+
+/** Deterministic Recommendation Analyser on the Vendor Screen: breaks down WHY the next step was chosen & exact actions to take. */
+function RecommendationAnalyser({
+  summary,
+  latestClose,
+  ledger,
+  onJumpToTab,
+  onSimulateSituation,
+}: {
+  summary: any;
+  latestClose: any;
+  ledger: any;
+  onJumpToTab: (tab: string) => void;
+  onSimulateSituation?: (arenaShock: any) => void;
+}) {
+  const gap = latestClose?.gap;
+  const recon = latestClose?.reconciliation;
+  const nextStep = latestClose?.next_step;
+  const decision = summary?.decision;
+  const dues: any[] = latestClose?.extraction?.dues || [];
+  const history7: any[] = (summary?.history_14d || []).slice(0, 7);
+
+  const avg7Sales = history7.length
+    ? Math.round(history7.reduce((s, d) => s + (d.cash_sales || 0) + (d.digital_sales || 0), 0) / history7.length)
+    : 0;
+  const todaySales = ledger?.total_sales_inr ?? (ledger?.cash_sales_inr || 0) + (ledger?.digital_sales_inr || 0);
+  const salesDeltaPct = avg7Sales > 0 ? Math.round(((todaySales - avg7Sales) / avg7Sales) * 100) : 0;
+
+  const cashInHand = gap?.cash_in_hand_inr ?? Math.max(0, (ledger?.cash_sales_inr || 0) - (ledger?.purchases_inr || 0));
+  const paytmAvail = gap?.paytm_received_inr ?? ledger?.digital_sales_inr ?? summary?.today_settlement?.amount_inr ?? 0;
+  const moneyAvailable = gap?.money_available_inr ?? cashInHand + paytmAvail;
+  const restockNeed = gap?.tomorrow_restock_estimate_inr ?? (ledger?.purchases_inr || 800);
+  const duesPending = gap?.pending_dues_inr ?? ledger?.dues_inr ?? 0;
+  const totalNeeded = gap?.total_needed_inr ?? restockNeed + duesPending;
+  const cashGap = gap?.cash_gap_inr ?? Math.max(0, totalNeeded - moneyAvailable);
+  const surplus = gap?.surplus_inr ?? Math.max(0, moneyAvailable - totalNeeded);
+  const suggestedSetAside = gap?.suggested_set_aside_inr ?? (surplus >= 100 ? Math.min(300, Math.max(100, Math.floor(surplus / 50) * 50)) : 0);
+
+  const hasMismatch = recon?.status === "mismatch_flagged";
+  const mismatchDiff = hasMismatch ? Math.abs((recon.claimed_digital_inr || 0) - (recon.settlement_digital_inr || 0)) : 0;
+
+  const statusTone =
+    cashGap > 0
+      ? { badge: "Cash Gap Alert", cls: "bg-rose-100 text-rose-800 ring-rose-200", bar: "bg-rose-500" }
+      : hasMismatch
+        ? { badge: "Reconciliation Check", cls: "bg-amber-100 text-amber-900 ring-amber-200", bar: "bg-amber-500" }
+        : duesPending > 0
+          ? { badge: "Supplier Due Active", cls: "bg-orange-100 text-orange-900 ring-orange-200", bar: "bg-orange-500" }
+          : { badge: "Cushion Healthy", cls: "bg-emerald-100 text-emerald-800 ring-emerald-200", bar: "bg-emerald-500" };
+
+  // Deterministic 3-step recommendation playbook computed strictly from ledger + gap numbers
+  const actions: { step: string; title: string; detail: string; cta?: { label: string; onClick: () => void } }[] = [];
+
+  if (cashGap > 0) {
+    const trimTarget = Math.min(restockNeed, Math.max(100, Math.round(cashGap * 0.6 / 50) * 50));
+    actions.push({
+      step: "1 · Tonight (Cash Protection)",
+      title: `Cover ${formatINR(cashGap)} tomorrow shortfall before mandi`,
+      detail: `Available ${formatINR(moneyAvailable)} is short of ${formatINR(totalNeeded)} needed. Trim perishable stock by ~${formatINR(trimTarget)} tomorrow morning and avoid cash lockup.`,
+    });
+  } else {
+    actions.push({
+      step: "1 · Tonight (Buffer Discipline)",
+      title: suggestedSetAside > 0 ? `Set aside ${formatINR(suggestedSetAside)} into safety buffer` : `Hold ${formatINR(surplus)} surplus above ₹450 floor`,
+      detail: `Money on hand (${formatINR(moneyAvailable)}) covers tomorrow's ${formatINR(totalNeeded)} stock + dues with ${formatINR(surplus)} cushion.`,
+    });
+  }
+
+  if (hasMismatch) {
+    actions.push({
+      step: "2 · Paytm Soundbox Check",
+      title: `Verify ${formatINR(mismatchDiff)} Paytm difference before closing`,
+      detail: `Paytm settled ${formatINR(recon.settlement_digital_inr)} vs spoken ${formatINR(recon.claimed_digital_inr)}. Settlement is authoritative — confirm pending QR payment before counting profit.`,
+    });
+  } else if (duesPending > 0) {
+    const topDue = dues[0];
+    actions.push({
+      step: "2 · Supplier Due Move",
+      title: `Plan ${formatINR(duesPending)} due${topDue?.counterparty ? ` (${topDue.counterparty})` : ""}`,
+      detail: `Clearing or splitting supplier dues early avoids late-gas penalties and keeps morning mandi credit open.`,
+      cta: { label: "Review Payment Proposal", onClick: () => onJumpToTab("payments") },
+    });
+  } else {
+    actions.push({
+      step: "2 · Morning Mandi Rule",
+      title: `Cap tomorrow's restock near ${formatINR(restockNeed)}`,
+      detail: `Based on trailing purchase average; keeps working cash liquid if oil or vegetable prices jump overnight.`,
+    });
+  }
+
+  const openIntent = (summary?.open_intents || [])[0];
+  if (openIntent) {
+    actions.push({
+      step: "3 · Growth & Stress Test",
+      title: `Track "${openIntent.item_said}" demand before investing`,
+      detail: `Check the bell icon for pooled zone margin & start-cost estimates before buying extra ingredients.`,
+    });
+  } else {
+    actions.push({
+      step: "3 · 7-Day Trend & Stress Test",
+      title: avg7Sales > 0 ? `Today ${salesDeltaPct >= 0 ? "+" : ""}${salesDeltaPct}% vs 7-day avg (${formatINR(avg7Sales)})` : "Test this plan under rain or oil shocks",
+      detail: `Simulate how this exact cash buffer holds up across 30 bad days before changing daily stock.`,
+    });
+  }
+
+  const coveragePct = totalNeeded > 0 ? Math.min(100, Math.round((moneyAvailable / totalNeeded) * 100)) : 100;
+
+  return (
+    <section className="w-full min-w-0 flex-1 space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm lg:sticky lg:top-28">
+      {/* Header */}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+        <div className="flex items-center gap-2">
+          <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-paytm-navy text-paytm-cyan">
+            <Compass className="h-4 w-4" />
+          </div>
+          <div>
+            <p className="text-sm font-extrabold text-paytm-navy">Saathi Recommendation Analyser</p>
+            <p className="text-[11px] text-slate-500">
+              Deterministic math · Zero AI arithmetic · {nextStep?.number_validator_passed === false ? "Fallback guard" : "Number check PASS"}
+            </p>
+          </div>
+        </div>
+        <span className={`rounded-full px-2.5 py-1 text-[11px] font-extrabold ring-1 ${statusTone.cls}`}>
+          {statusTone.badge}
+        </span>
+      </div>
+
+      {!latestClose ? (
+        <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50 p-5 text-center">
+          <p className="text-sm font-bold text-slate-700">Speak or play a demo clip on the phone to run the analyser</p>
+          <p className="mt-1 text-xs text-slate-500">
+            Once today's close arrives, Saathi reconciles Paytm settlement, computes tomorrow's cash gap, and produces a 3-step action plan here.
+          </p>
+        </div>
+      ) : (
+        <>
+          {/* Coverage & Rupee Waterfall */}
+          <div className="rounded-xl bg-slate-50 p-3">
+            <div className="flex items-center justify-between text-xs">
+              <span className="font-bold text-slate-700">Tomorrow's Cash Coverage</span>
+              <span className="font-mono font-extrabold text-paytm-navy">
+                {formatINR(moneyAvailable)} / {formatINR(totalNeeded)} ({coveragePct}%)
+              </span>
+            </div>
+            <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-slate-200">
+              <div className={`h-full rounded-full transition-all duration-300 ${statusTone.bar}`} style={{ width: `${coveragePct}%` }} />
+            </div>
+
+            <div className="mt-3 grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
+              <div className="rounded-lg bg-white p-2 ring-1 ring-slate-200/70">
+                <p className="text-[10px] font-semibold uppercase text-slate-400">Cash ({gap?.cash_source || "est."})</p>
+                <p className="mt-0.5 font-mono text-sm font-extrabold text-slate-900">{formatINR(cashInHand)}</p>
+              </div>
+              <div className="rounded-lg bg-white p-2 ring-1 ring-slate-200/70">
+                <p className="text-[10px] font-semibold uppercase text-slate-400">Paytm Settled</p>
+                <p className="mt-0.5 font-mono text-sm font-extrabold text-paytm-navy">{formatINR(paytmAvail)}</p>
+              </div>
+              <div className="rounded-lg bg-white p-2 ring-1 ring-slate-200/70">
+                <p className="text-[10px] font-semibold uppercase text-slate-400">Restock + Dues</p>
+                <p className="mt-0.5 font-mono text-sm font-extrabold text-slate-900">{formatINR(totalNeeded)}</p>
+              </div>
+              <div className={`rounded-lg p-2 ring-1 ${cashGap > 0 ? "bg-rose-50 ring-rose-200" : "bg-emerald-50 ring-emerald-200"}`}>
+                <p className="text-[10px] font-semibold uppercase text-slate-500">{cashGap > 0 ? "Cash Gap" : "Surplus"}</p>
+                <p className={`mt-0.5 font-mono text-sm font-extrabold ${cashGap > 0 ? "text-rose-700" : "text-emerald-700"}`}>
+                  {cashGap > 0 ? `−${formatINR(cashGap)}` : `+${formatINR(surplus)}`}
+                </p>
+              </div>
+            </div>
+          </div>
+
+          {/* 3-Step Concrete Action Plan ("What To Do") */}
+          <div className="space-y-2">
+            <p className="text-[11px] font-extrabold uppercase tracking-wide text-slate-500">Recommended Action Plan (What To Do)</p>
+            {actions.map((a) => (
+              <div key={a.step} className="rounded-xl border border-slate-200 bg-white p-3">
+                <p className="text-[10px] font-extrabold uppercase tracking-wide text-paytm-cyan">{a.step}</p>
+                <p className="mt-0.5 text-sm font-extrabold text-slate-900">{a.title}</p>
+                <p className="mt-1 text-xs leading-relaxed text-slate-600">{a.detail}</p>
+                {a.cta && (
+                  <button
+                    onClick={a.cta.onClick}
+                    className="mt-2 inline-flex items-center gap-1 rounded-lg bg-paytm-light px-2.5 py-1 text-xs font-bold text-paytm-navy hover:bg-sky-100"
+                  >
+                    {a.cta.label} <ArrowRight className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+
+          {/* Decision Brain Score Breakdown + 1-Click Stress Test */}
+          {decision && (
+            <div className="rounded-xl bg-slate-50 p-3">
+              <div className="flex items-center justify-between text-[11px]">
+                <span className="font-bold text-slate-700">Decision Brain Priority Scores</span>
+                <span className="rounded bg-white px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-600 ring-1 ring-slate-200">
+                  {decision.source || "deterministic"} · {decision.model_name}
+                </span>
+              </div>
+              <div className="mt-2 grid grid-cols-2 gap-2">
+                {decision.card_order.map((k: string) => {
+                  const score = Number(decision.card_scores?.[k] ?? 0);
+                  return (
+                    <div key={k} className="text-[11px]">
+                      <div className="flex justify-between">
+                        <span className="font-semibold capitalize text-slate-700">{k}</span>
+                        <span className="font-mono font-bold text-paytm-navy">{score.toFixed(2)}</span>
+                      </div>
+                      <div className="mt-0.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-200">
+                        <div className="h-full rounded-full bg-paytm-navy" style={{ width: `${Math.min(100, Math.round(score * 100))}%` }} />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+            <button
+              onClick={() =>
+                onSimulateSituation
+                  ? onSimulateSituation(null)
+                  : onJumpToTab("arena")
+              }
+              className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-paytm-navy px-4 py-2.5 text-xs font-extrabold text-white shadow-sm transition hover:brightness-110"
+            >
+              <Flame className="h-4 w-4 text-amber-300" />
+              Stress-Test This Plan in 50-Stall Survival Arena
+              <ArrowRight className="h-4 w-4" />
+            </button>
+          </div>
+          <p className="text-[10px] text-slate-400">
+            Operational guidance only — not a credit score or loan offer. Every rupee figure is computed deterministically in code.
+          </p>
+        </>
+      )}
+    </section>
+  );
+}
 
 function PresenterPanel({ vendorId, summary, clips, lastRun, error, busy, onClip, onSoundbox, onJump, onSimulateSituation, openIntents }: any) {
   const decision = summary?.decision;
