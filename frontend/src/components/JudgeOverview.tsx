@@ -10,7 +10,6 @@ import {
   Play,
   ShieldCheck,
   Users,
-  X,
 } from "lucide-react";
 
 interface Props {
@@ -140,56 +139,61 @@ const CHAPTERS: StoryChapter[] = [
 const VIDEO_SRC = "/api/media/explainer.mp4";
 const SPEEDS = [1, 1.5, 2];
 
-/** Pop-up player for the 60-second explainer, with 1x / 1.5x / 2x speed. Esc or the backdrop closes it. */
-const ExplainerPlayer: React.FC<{ onClose: () => void }> = ({ onClose }) => {
+/** Inline player for the 60-second explainer: fills the space under the field photos and plays in place. */
+const InlinePlayer: React.FC = () => {
   const ref = useRef<HTMLVideoElement>(null);
+  const [started, setStarted] = useState(false);
   const [speed, setSpeed] = useState(1);
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  const play = () => {
+    const v = ref.current;
+    if (!v) return;
+    v.playbackRate = speed;
+    v.play();
+    setStarted(true);
+  };
   const pick = (r: number) => {
     setSpeed(r);
     if (ref.current) ref.current.playbackRate = r;
   };
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-4" onClick={onClose} role="dialog" aria-label="Street Saathi in 60 seconds">
-      <div className="w-full max-w-5xl overflow-hidden rounded-2xl bg-slate-900 shadow-2xl" onClick={(e) => e.stopPropagation()}>
-        <div className="flex items-center justify-between gap-3 px-4 py-2.5">
-          <p className="text-sm font-bold text-white">Street Saathi in 60 seconds</p>
-          <div className="flex items-center gap-1.5">
-            {SPEEDS.map((r) => (
-              <button
-                key={r}
-                onClick={() => pick(r)}
-                className={`rounded-lg px-2.5 py-1 text-xs font-extrabold ${speed === r ? "bg-amber-400 text-slate-900" : "bg-white/10 text-white hover:bg-white/20"}`}
-              >
-                {r}×
-              </button>
-            ))}
-            <button onClick={onClose} className="ml-2 rounded-lg bg-white/10 p-1.5 text-white hover:bg-white/20" aria-label="Close">
-              <X className="h-4 w-4" />
-            </button>
-          </div>
-        </div>
-        <video
-          ref={ref}
-          src={VIDEO_SRC}
-          poster="/video/explainer-poster.jpg"
-          controls
-          autoPlay
-          playsInline
-          onLoadedMetadata={() => ref.current && (ref.current.playbackRate = speed)}
-          className="aspect-video w-full bg-black"
-        />
+    <div className="flex w-full items-start justify-center lg:col-span-3 lg:min-h-0">
+    <div className="relative aspect-video w-full overflow-hidden rounded-xl bg-slate-950 shadow-lg ring-1 ring-slate-800 lg:max-h-full">
+      <video
+        ref={ref}
+        src={VIDEO_SRC}
+        poster="/video/explainer-poster.jpg"
+        preload="metadata"
+        playsInline
+        controls={started}
+        onPlay={() => setStarted(true)}
+        onLoadedMetadata={() => ref.current && (ref.current.playbackRate = speed)}
+        className="absolute inset-0 h-full w-full object-contain"
+      />
+      {!started && (
+        <button onClick={play} aria-label="Play the 60-second story" className="group absolute inset-0 flex items-center justify-center bg-black/30 transition hover:bg-black/20">
+          <span className="flex h-20 w-20 items-center justify-center rounded-full bg-white/95 shadow-2xl ring-4 ring-white/30 transition group-hover:scale-105">
+            <Play className="ml-1 h-9 w-9 fill-paytm-navy text-paytm-navy" />
+          </span>
+          <span className="absolute bottom-3 left-4 rounded-md bg-black/60 px-2 py-1 text-xs font-bold text-white">Street Saathi in 60 seconds · 1:00</span>
+        </button>
+      )}
+      <div className="absolute right-3 top-3 flex gap-1 rounded-lg bg-black/55 p-1">
+        {SPEEDS.map((r) => (
+          <button
+            key={r}
+            onClick={() => pick(r)}
+            className={`rounded-md px-2 py-0.5 text-xs font-extrabold ${speed === r ? "bg-amber-400 text-slate-900" : "text-white hover:bg-white/20"}`}
+          >
+            {r}×
+          </button>
+        ))}
       </div>
+    </div>
     </div>
   );
 };
 
 export const JudgeOverview: React.FC<Props> = ({ onOpenFeature }) => {
-  const [showVideo, setShowVideo] = useState(false);
   const [idx, setIdx] = useState(0);
   const ch = CHAPTERS[idx];
   const Icon = ch.icon;
@@ -205,7 +209,6 @@ export const JudgeOverview: React.FC<Props> = ({ onOpenFeature }) => {
 
   return (
     <div className="mx-auto flex max-w-6xl flex-col gap-4 py-2 lg:h-full lg:justify-between">
-      {showVideo && <ExplainerPlayer onClose={() => setShowVideo(false)} />}
       {/* Top Progress Strip + Chapter Dots */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
@@ -230,8 +233,8 @@ export const JudgeOverview: React.FC<Props> = ({ onOpenFeature }) => {
       </div>
 
       {/* Main Story Card */}
-      <div className="flex flex-1 flex-col justify-between rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-        <div>
+      <div className="flex flex-1 flex-col justify-between rounded-2xl border border-slate-200 bg-white p-6 shadow-sm lg:min-h-0">
+        <div className={idx === 0 ? "flex flex-col lg:min-h-0 lg:flex-1" : ""}>
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div className="max-w-3xl">
               <h2 className="text-2xl font-extrabold leading-snug text-slate-900">{ch.headline}</h2>
@@ -259,35 +262,21 @@ export const JudgeOverview: React.FC<Props> = ({ onOpenFeature }) => {
 
           {/* Chapter 1 shows the 4 Real Bengaluru Field Photos Hero; Chapters 2-5 show 3 crisp story beats */}
           {idx === 0 ? (
-            <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="mt-4 grid gap-4 lg:min-h-0 lg:flex-1 lg:grid-cols-5">
+            <div className="grid content-start gap-3 sm:grid-cols-2 lg:col-span-2">
               {FIELD_PHOTOS.map((p, i) => (
                 <div key={i} className="overflow-hidden rounded-xl border border-slate-200 bg-slate-50">
-                  <div className="h-44 w-full bg-slate-200">
+                  <div className="h-28 w-full bg-slate-200 lg:h-20">
                     <img src={p.img} alt={p.title} className="h-full w-full object-cover object-top" />
                   </div>
-                  <div className="p-2.5">
+                  <div className="px-2.5 py-2">
                     <p className="text-xs font-bold text-slate-900">{p.title}</p>
                     <p className="mt-0.5 text-[11px] text-slate-500">{p.note}</p>
                   </div>
                 </div>
               ))}
-              {/* The 60-second explainer, right under the field photos */}
-              <button
-                onClick={() => setShowVideo(true)}
-                className="group flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 p-2 text-left transition hover:border-paytm-navy hover:bg-white sm:col-span-2 lg:col-span-4"
-              >
-                <span className="relative h-14 w-24 shrink-0 overflow-hidden rounded-lg bg-slate-200">
-                  <img src="/video/explainer-poster.jpg" alt="" className="h-full w-full object-cover" />
-                  <span className="absolute inset-0 flex items-center justify-center bg-black/25 transition group-hover:bg-black/10">
-                    <Play className="h-5 w-5 fill-white text-white" />
-                  </span>
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block text-sm font-bold text-slate-900">Watch the 60-second story</span>
-                  <span className="block text-xs text-slate-500">Two vendors, a voice close, and why the partner lender decides · 1× to 2×</span>
-                </span>
-                <span className="mr-2 hidden rounded-lg bg-paytm-navy px-3 py-1.5 text-xs font-extrabold text-white sm:block">Play</span>
-              </button>
+            </div>
+            <InlinePlayer />
             </div>
           ) : (
             <div className="mt-5 space-y-2.5">
