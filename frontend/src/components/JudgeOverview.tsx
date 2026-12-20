@@ -83,13 +83,13 @@ const CHAPTERS: StoryChapter[] = [
     cta: "Launch Live 50-Stall Survival Arena",
     icon: Flame,
     metrics: [
-      { label: "Saathi Plan Survival", value: "68 / 100 bad months" },
-      { label: "Do Nothing Baseline", value: "22 / 100 bad months" },
+      { label: "Saathi Plan Survival", value: "74 / 100 bad months" },
+      { label: "Do Nothing Baseline", value: "26 / 100 bad months" },
       { label: "Live Compute Time", value: "~65 ms (deterministic)" },
     ],
     bullets: [
-      "Watch 50 pixel-art carts across 4 Bengaluru avenues with flowing customers, Mandi/Gas hubs, and local peer signal ripples (! + > ?).",
-      "Click any cart to follow its vitals, evolving sticky habits, and typed decision policy latency.",
+      "Watch 50 pixel-art Indian thelas across 4 Bengaluru food streets with KR Market Mandi, Gas Cylinders, Namma Metro, autos & peer signals (! + > ?).",
+      "Inspect exact rupee-by-rupee causal explainability (Stockout Sales Protected, Perishable Stock Saved, Late Fees Avoided) and test ANY real-world shock.",
       "Strictly labelled offline simulation — not a prediction, not a credit score, never sent to any partner.",
     ],
   },
