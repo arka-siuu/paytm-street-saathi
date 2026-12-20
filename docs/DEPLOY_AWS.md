@@ -26,7 +26,7 @@ Everything the scripts create is tagged `Project=street-saathi`, so it is easy t
 
 ```bash
 aws configure                                  # once: access key, secret, region ap-south-1
-deploy/aws/budget.sh you@example.com 40        # once: $40/month budget, email alerts at 50/80/100% and forecast
+deploy/aws/budget.sh you@example.com 50        # once: $50 total cap from today, email alerts at 50/80/100% and forecast
 deploy/aws/up.sh                               # launch t4g.small, deploy, print the https URL (about 8 min the first time)
 deploy/aws/status.sh                           # what's running + month-to-date cost
 deploy/aws/down.sh stop                        # stop when not demoing (keeps data, ~$5/month)
@@ -34,7 +34,7 @@ deploy/aws/down.sh destroy                     # delete everything ($0 afterward
 ```
 
 Cost guards:
-- **Budget alarm.** Emails you at 50%, 80% and 100% of $40, and when the forecast passes $40.
+- **Spending cap.** A $50 total counted from the day it is created (not reset monthly). It emails you at 50%, 80% and 100%, and when the forecast passes $50. Usage is counted before credits, so it tracks what uses the credits.
 - **Idle auto-stop.** The server stops by itself after 3 hours of near-zero CPU, so a forgotten demo can't run all month.
 - **One server only.** `up.sh` reuses the tagged server instead of launching a second one.
 - **SSH locked down.** Only your laptop's IP can SSH in, and the keys file is copied over SSH, never into the image or git.
