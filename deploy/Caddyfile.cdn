@@ -1,0 +1,9 @@
+# Behind CloudFront: CloudFront serves HTTPS on *.cloudfront.net (Amazon's certificate) and talks to
+# this server over plain HTTP. The security group only lets CloudFront reach port 80.
+:80 {
+	encode gzip
+	# Prometheus scrapes the app inside the Docker network; keep raw metrics off the internet.
+	@metrics path /metrics
+	respond @metrics 404
+	reverse_proxy app:8000
+}

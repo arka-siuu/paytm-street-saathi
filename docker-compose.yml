@@ -20,7 +20,7 @@ services:
     environment:
       SITE: ${SITE:-localhost}
     volumes:
-      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./deploy/${CADDYFILE:-Caddyfile}:/etc/caddy/Caddyfile:ro
       - caddy-data:/data
     depends_on: [app]
     restart: unless-stopped
