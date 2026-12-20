@@ -31,13 +31,14 @@ interface Props {
   onRefresh: () => void;
   onJumpToTab: (tab: string) => void;
   onSimulateSituation?: (arenaShock: any) => void;
+  judgeView?: boolean;
 }
 
 type Tab = "today" | "history" | "dues" | "settings";
 
 /** The vendor's phone (design doc 5.1): one big record button, four tiles, one next step, language at the top.
  *  Everything the vendor reads is in their own script. Demo-only controls live in the presenter panel beside it. */
-export const VendorView: React.FC<Props> = ({ vendorId, summary, clips, onRefresh, onJumpToTab, onSimulateSituation }) => {
+export const VendorView: React.FC<Props> = ({ vendorId, summary, clips, onRefresh, onJumpToTab, onSimulateSituation, judgeView = true }) => {
   const vendor = summary?.vendor;
   const aiEnabled: boolean = summary?.ai_enabled ?? true;
   const hasConsent: boolean = summary?.has_ledger_consent ?? false;
@@ -767,24 +768,26 @@ export const VendorView: React.FC<Props> = ({ vendorId, summary, clips, onRefres
         </div>
       </div>
 
-      {/* ---------------- Presenter panel (not part of the vendor's phone) ---------------- */}
-      <PresenterPanel
-        vendorId={vendorId}
-        summary={summary}
-        clips={clips}
-        lastRun={lastRun}
-        error={error}
-        busy={busy}
-        onClip={(c: any) => runTextClose(c.transcript, "clip_fallback", undefined, c.cached_scenario_key)}
-        onSoundbox={() => playSoundboxChime(summary?.today_settlement?.amount_inr || 1150)}
-        onJump={async () => {
-          await api.ageIntents(vendorId, 3);
-          onRefresh();
-          setShowBell(true);
-        }}
-        onSimulateSituation={onSimulateSituation}
-        openIntents={summary?.open_intents || []}
-      />
+      {/* ---------------- Presenter panel (only shown in Judge View; hidden in pure Vendor User View!) ---------------- */}
+      {judgeView && (
+        <PresenterPanel
+          vendorId={vendorId}
+          summary={summary}
+          clips={clips}
+          lastRun={lastRun}
+          error={error}
+          busy={busy}
+          onClip={(c: any) => runTextClose(c.transcript, "clip_fallback", undefined, c.cached_scenario_key)}
+          onSoundbox={() => playSoundboxChime(summary?.today_settlement?.amount_inr || 1150)}
+          onJump={async () => {
+            await api.ageIntents(vendorId, 3);
+            onRefresh();
+            setShowBell(true);
+          }}
+          onSimulateSituation={onSimulateSituation}
+          openIntents={summary?.open_intents || []}
+        />
+      )}
     </div>
   );
 };
