@@ -20,7 +20,28 @@ The app uses SQLite. That is fine for a demo: the load test does about 14 closes
 - **Two months of running stays under $40.** Stop the instance when it isn't needed: a stopped instance costs only the disk and IP, about $5–6 a month.
 - **Set the budget alarm first:** Billing → Budgets → Create budget → Monthly cost budget → **$40**, with email alerts at 50%, 80% and 100%. Two budgets are free.
 
-## Steps
+## One-command scripts (recommended)
+
+Everything the scripts create is tagged `Project=street-saathi`, so it is easy to find and delete.
+
+```bash
+aws configure                                  # once: access key, secret, region ap-south-1
+deploy/aws/budget.sh you@example.com 40        # once: $40/month budget, email alerts at 50/80/100% and forecast
+deploy/aws/up.sh                               # launch t4g.small, deploy, print the https URL (about 8 min the first time)
+deploy/aws/status.sh                           # what's running + month-to-date cost
+deploy/aws/down.sh stop                        # stop when not demoing (keeps data, ~$5/month)
+deploy/aws/down.sh destroy                     # delete everything ($0 afterwards)
+```
+
+Cost guards:
+- **Budget alarm.** Emails you at 50%, 80% and 100% of $40, and when the forecast passes $40.
+- **Idle auto-stop.** The server stops by itself after 3 hours of near-zero CPU, so a forgotten demo can't run all month.
+- **One server only.** `up.sh` reuses the tagged server instead of launching a second one.
+- **SSH locked down.** Only your laptop's IP can SSH in, and the keys file is copied over SSH, never into the image or git.
+
+Note: after a stop/start the public IP changes. Run `up.sh` again to redeploy with the new HTTPS address.
+
+## Steps (manual, same result)
 
 1. **Launch the server.** EC2 → Launch instance:
    - Image: **Ubuntu 24.04 ARM64**. Type: **t4g.small**. Disk: 20 GB gp3.
@@ -39,7 +60,7 @@ The app uses SQLite. That is fine for a demo: the load test does about 14 closes
 4. **Start the app.** sslip.io turns the IP into a hostname, so Let's Encrypt can issue a certificate with no domain purchase:
    ```bash
    export SITE=$(curl -s https://checkip.amazonaws.com | tr . -).sslip.io
-   docker compose up -d --build                                   # app + HTTPS
+   GRAFANA_PASSWORD=unused docker compose up -d --build           # app + HTTPS
    # optional metrics:
    GRAFANA_PASSWORD='choose-a-strong-one' docker compose --profile metrics up -d --build
    echo "https://$SITE"   "https://grafana.$SITE"
