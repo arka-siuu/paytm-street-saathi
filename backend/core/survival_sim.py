@@ -268,6 +268,17 @@ def run_survival_arena(
         daily_signal_stats: list[dict[str, Any]] = [
             {"sent": 0, "dropped": 0, "habit_sum": 0.0, "links": []} for _ in range(horizon_days)
         ]
+        daily_causal_sums: list[dict[str, int]] = [
+            {
+                "cum_sales": 0,
+                "cum_cost": 0,
+                "cum_penalty": 0,
+                "cum_restock_saved": 0,
+                "cum_due_paid": 0,
+                "buffer": 0,
+            }
+            for _ in range(horizon_days)
+        ]
 
         survived_count = 0
         ending_cashes: list[int] = []
@@ -278,6 +289,11 @@ def run_survival_arena(
             due = st["base_due"]
             ever_failed = False
             traits = dict(st["init_traits"])
+            cum_sales = 0
+            cum_cost = 0
+            cum_penalty = 0
+            cum_restock_saved = 0
+            cum_due_paid = 0
             daily_states: list[dict[str, Any]] = []
 
             for day_idx in range(horizon_days):
@@ -332,68 +348,100 @@ def run_survival_arena(
                 )
                 decision = decision_adapter.evaluate(dec_state)
 
-                # Apply plan policy deterministically
+                # Apply plan policy deterministically and capture exact causal reason
                 action_taken = "do_nothing"
                 sales_today = base_sales_today
                 cost_today = base_cost_today
                 penalty = 0
+                due_paid_today = 0
+                set_aside_today = 0
+                buffer_drawn_today = 0
                 fixed_overhead = 650  # daily household draw + stall rent + fuel
+                reasons: list[str] = []
 
                 if plan_id == "do_nothing":
                     action_taken = "do_nothing"
-                    # Unmonitored spoilage/leakage & late supplier penalty under pressure
                     if missed_drift:
                         penalty += 190
+                        reasons.append("missed close caused ₹190 spoilage/leakage")
                     if due_pressure and due > 300:
                         penalty += 180
+                        reasons.append("unpaid supplier due triggered ₹180 late fee")
                     if projected_gap > 0:
-                        # Stockout loss when short on morning restock cash
+                        lost = base_sales_today - int(round(sales_today * 0.84))
                         sales_today = int(round(sales_today * 0.84))
+                        reasons.append(f"cash gap ₹{projected_gap} caused 16% stockout (-₹{lost} sales)")
+                    if not reasons:
+                        reasons.append("no active safeguard; full mandi batch purchased")
                 elif plan_id == "saathi_plan":
                     action_taken = decision.recommended_stall_action
-                    # Saathi plan acts on typed decision scores:
-                    # 1. Early gap warning -> trims perishable restock by 18% instead of suffering stockout/spoilage
                     if decision.fire_restock_trigger or action_taken == "restock_smaller":
+                        saved_c = cost_today - int(round(cost_today * 0.82))
                         cost_today = int(round(cost_today * 0.82))
                         sales_today = int(round(sales_today * 0.96))
-                    # 2. Due reminder -> pays part-due early before credit crunch penalty
+                        reasons.append(f"gap alert trimmed perishable stock 18% (+₹{saved_c} saved)")
                     if decision.fire_due_trigger and cash >= 250:
                         pay_amt = min(due, 250)
                         cash -= pay_amt
                         due = max(0, due - pay_amt)
-                    # 3. Daily set-aside buffer on healthy days
+                        due_paid_today = pay_amt
+                        reasons.append(f"paid ₹{pay_amt} supplier due early (no late fee)")
                     if action_taken == "set_aside_buffer" and cash > st["min_operating_cash"] + 450:
-                        set_aside = 150
-                        cash -= set_aside
-                        buffer_savings += set_aside
-                    # 4. Missed-close nudge cuts blind drift penalty by 75%
+                        set_aside_today = 150
+                        cash -= set_aside_today
+                        buffer_savings += set_aside_today
+                        reasons.append("set aside ₹150 rainy-day buffer")
                     if missed_drift:
                         penalty += 45
+                        reasons.append("missed-close reminder cut drift penalty to ₹45")
+                    if not reasons:
+                        reasons.append("healthy day; cash flow matched restock")
                 elif plan_id == "pay_dues_early":
                     action_taken = "pay_due_early"
                     if due > 0 and cash >= 300:
                         pay_amt = min(due, 300)
                         cash -= pay_amt
                         due = max(0, due - pay_amt)
+                        due_paid_today = pay_amt
+                        reasons.append(f"cleared ₹{pay_amt} supplier due early")
                     if missed_drift:
                         penalty += 140
+                        reasons.append("missed-close drift ₹140")
+                    if not reasons:
+                        reasons.append("dues clear; normal trading day")
                 elif plan_id == "restock_smaller":
                     action_taken = "restock_smaller"
+                    saved_c = cost_today - int(round(cost_today * 0.82))
                     cost_today = int(round(cost_today * 0.82))
-                    # Slightly caps festival rush upside
                     sales_today = int(round(sales_today * (0.90 if "festival_rush" in day_shocks else 0.95)))
+                    reasons.append(f"smaller daily batch saved ₹{saved_c} restock cash")
                     if due_pressure and due > 350:
                         penalty += 140
+                        reasons.append("supplier crunch fee ₹140")
 
-                # Update daily cash & replenish small supplier credit cycle
+                # Update daily cash
                 net_day = sales_today - cost_today - fixed_overhead - penalty
                 cash += net_day
 
                 # Tap set-aside buffer automatically when a shock hits
                 if cash < st["min_operating_cash"] and buffer_savings > 0:
-                    draw = min(buffer_savings, st["min_operating_cash"] + 300 - cash)
-                    buffer_savings -= draw
-                    cash += draw
+                    buffer_drawn_today = min(buffer_savings, st["min_operating_cash"] + 300 - cash)
+                    buffer_savings -= buffer_drawn_today
+                    cash += buffer_drawn_today
+                    reasons.append(f"drew ₹{buffer_drawn_today} from set-aside buffer")
+
+                cum_sales += sales_today
+                cum_cost += cost_today
+                cum_penalty += penalty
+                cum_restock_saved += max(0, base_cost_today - cost_today)
+                cum_due_paid += due_paid_today
+
+                daily_causal_sums[day_idx]["cum_sales"] += cum_sales
+                daily_causal_sums[day_idx]["cum_cost"] += cum_cost
+                daily_causal_sums[day_idx]["cum_penalty"] += cum_penalty
+                daily_causal_sums[day_idx]["cum_restock_saved"] += cum_restock_saved
+                daily_causal_sums[day_idx]["cum_due_paid"] += cum_due_paid
+                daily_causal_sums[day_idx]["buffer"] += buffer_savings
 
                 total_liquid = cash + buffer_savings
                 if total_liquid < st["min_operating_cash"]:
@@ -454,11 +502,21 @@ def run_survival_arena(
                     {
                         "day": day_num,
                         "cash_inr": total_liquid,
+                        "base_sales_inr": base_sales_today,
                         "sales_inr": sales_today,
+                        "base_cost_inr": base_cost_today,
                         "cost_inr": cost_today,
+                        "fixed_overhead_inr": fixed_overhead,
+                        "penalty_inr": penalty,
+                        "due_paid_inr": due_paid_today,
+                        "set_aside_inr": set_aside_today,
+                        "buffer_drawn_inr": buffer_drawn_today,
+                        "net_day_inr": net_day,
+                        "projected_gap_inr": projected_gap,
                         "due_inr": due,
                         "health": health,
                         "action": action_taken,
+                        "reason_text": "; ".join(reasons),
                         "signal": signal,
                         "traits": dict(traits),
                         "buffer_inr": buffer_savings,
@@ -484,6 +542,15 @@ def run_survival_arena(
                     "persona_ref": st["persona_ref"],
                     "grid_x": st["grid_x"],
                     "grid_y": st["grid_y"],
+                    "attributes": {
+                        "start_cash_inr": st["start_cash"],
+                        "base_sales_inr": st["base_sales"],
+                        "base_cost_inr": st["base_cost"],
+                        "base_due_inr": st["base_due"],
+                        "fixed_overhead_inr": 650,
+                        "min_operating_cash_inr": st["min_operating_cash"],
+                        "cash_share_pct": int(round(st["cash_share"] * 100)),
+                    },
                     "survived": not ever_failed,
                     "ending_cash_inr": ending_cash,
                     "final_traits": dict(traits),
@@ -508,6 +575,8 @@ def run_survival_arena(
                     "stalls_in_danger_or_closed": danger_closed,
                 }
             sig = daily_signal_stats[day_idx]
+            csum = daily_causal_sums[day_idx]
+            n_st = max(1, len(stalls_template))
             daily_series.append(
                 {
                     "day": day_idx + 1,
@@ -522,7 +591,13 @@ def run_survival_arena(
                     "signals_sent": sig["sent"],
                     "signals_dropped": sig["dropped"],
                     "signal_links": sig["links"],
-                    "avg_habit_pct": int(round(100.0 * sig["habit_sum"] / max(1, len(stalls_template)))),
+                    "avg_habit_pct": int(round(100.0 * sig["habit_sum"] / n_st)),
+                    "avg_cum_sales_inr": int(round(csum["cum_sales"] / n_st)),
+                    "avg_cum_cost_inr": int(round(csum["cum_cost"] / n_st)),
+                    "avg_cum_penalty_inr": int(round(csum["cum_penalty"] / n_st)),
+                    "avg_cum_restock_saved_inr": int(round(csum["cum_restock_saved"] / n_st)),
+                    "avg_cum_due_paid_inr": int(round(csum["cum_due_paid"] / n_st)),
+                    "avg_buffer_inr": int(round(csum["buffer"] / n_st)),
                     "active_shocks": _active_shocks_for_day(day_idx + 1, active_shock_schedule),
                 }
             )

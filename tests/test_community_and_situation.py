@@ -42,6 +42,16 @@ def test_arena_traits_signals_and_custom_merchant_shock() -> None:
     assert sum(d["signals_sent"] for d in saathi["daily_series"]) > 0
     assert saathi["survival_rate_pct"] > base["survival_rate_pct"]
 
+    # Causal ground-truth explainability: stall attributes + per-day rupee accounting + reasons present
+    assert s0["attributes"]["fixed_overhead_inr"] == 650
+    assert s0["attributes"]["base_sales_inr"] > 0
+    day0 = s0["daily_states"][0]
+    assert day0["net_day_inr"] == day0["sales_inr"] - day0["cost_inr"] - day0["fixed_overhead_inr"] - day0["penalty_inr"]
+    assert len(day0["reason_text"]) > 5
+    # Saathi plan saves perishable restock & avoids penalties vs Do Nothing
+    assert saathi["daily_series"][-1]["avg_cum_cost_inr"] < base["daily_series"][-1]["avg_cum_cost_inr"]
+    assert saathi["daily_series"][-1]["avg_cum_penalty_inr"] <= base["daily_series"][-1]["avg_cum_penalty_inr"]
+
 
 def test_sudden_situation_and_community_knowledge_graph_api(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     db_path = tmp_path / "test_comm.db"
