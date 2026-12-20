@@ -2,6 +2,39 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Brand colours as RGB triplets so Tailwind opacity modifiers (bg-paytm-navy/70) keep working. */
+:root {
+  --c-navy: 0 41 112;     /* Paytm #002970 */
+  --c-cyan: 0 186 242;    /* Paytm #00BAF2 */
+  --c-light: 230 247 253; /* Paytm #E6F7FD */
+}
+
+/* Detect palette for laptop surfaces (operator console, arena, consent, payments, roles). */
+.theme-detect {
+  --c-navy: 0 78 116;     /* primary-700  #004e74 */
+  --c-cyan: 92 157 190;   /* primary-400  #5c9dbe */
+  --c-light: 226 245 255; /* secondary    #e2f5ff */
+  --detect-primary: #006699;
+  --detect-primary-600: #005a87;
+  --detect-gold: #ffd700;
+  background: linear-gradient(165deg, #f4f7fc 0%, #e8f0f8 55%, #e2f5ff 100%);
+  color: #212529;
+}
+.theme-detect header {
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.97) 0%, rgba(226, 245, 255, 0.92) 100%);
+  border-color: #d1e1f1;
+}
+/* Active top tab: primary gradient with a thin gold underline (Detect style colour 2). */
+.theme-detect .tab-active {
+  background-image: linear-gradient(135deg, var(--detect-primary-600) 0%, var(--detect-primary) 100%);
+  box-shadow: inset 0 -2px 0 var(--detect-gold), 0 1px 2px rgba(0, 102, 153, 0.25);
+}
+/* Cards: Detect border colour and a soft primary-tinted shadow. */
+.theme-detect :is(.rounded-2xl, .rounded-xl).bg-white {
+  border-color: #e2e8f0;
+  box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.04), 0 2px 8px -2px color-mix(in srgb, #006699 10%, transparent);
+}
+
 body {
   font-family: Inter, "Noto Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
 }

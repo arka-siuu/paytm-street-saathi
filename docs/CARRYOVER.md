@@ -9,6 +9,17 @@ Read this first when picking the work back up. It lists what works today, how to
 - Commit style: one sentence, no co-author line.
 - Keys live only in `.env`, which git ignores (`GOOGLE_API_KEY`, `OPENROUTER_API_KEY`, optional `SARVAM_API_KEY`). Never put them in `.env.example` or in a commit.
 
+## CI/CD
+
+`.github/workflows/ci.yml` runs on every push and pull request to `dev` and `master`:
+- pytest (43 tests, including the probabilistic arena checks);
+- the 50-case offline benchmark, which must have 0 failures;
+- the offline demo script, where every beat must pass;
+- the typed frontend build;
+- a Docker build.
+
+On `master`, the tested image is pushed to `ghcr.io/arka-siuu/paytm-street-saathi`. Deploying to AWS stays manual: `deploy/aws/up.sh`.
+
 ## 2. Run it
 
 ```bash

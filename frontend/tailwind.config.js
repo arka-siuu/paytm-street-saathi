@@ -4,10 +4,22 @@ export default {
   theme: {
     extend: {
       colors: {
+        // Theme-driven: Paytm colours on the vendor phone, the Detect palette on laptop pages (see index.css).
         paytm: {
-          navy: "#002970",
-          cyan: "#00BAF2",
-          light: "#E6F7FD",
+          navy: "rgb(var(--c-navy) / <alpha-value>)",
+          cyan: "rgb(var(--c-cyan) / <alpha-value>)",
+          light: "rgb(var(--c-light) / <alpha-value>)",
+        },
+        detect: {
+          50: "#eaf2f7",
+          100: "#d6e7f0",
+          300: "#94bfd4",
+          500: "#006699",
+          600: "#005a87",
+          700: "#004e74",
+          gold: "#FFD700",
+          surface: "#f4f7fc",
+          secondary: "#e2f5ff",
         },
       },
     },

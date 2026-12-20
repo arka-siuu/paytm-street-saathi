@@ -37,6 +37,7 @@ export const OperatorConsole: React.FC<Props> = ({ vendorId, health, summary, on
   const [webhookAmt, setWebhookAmt] = useState("1150");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [showDetails, setShowDetails] = useState(false);
 
   const loadTraces = async () => {
     const data = await api.opsTraces(vendorId);
@@ -124,23 +125,23 @@ export const OperatorConsole: React.FC<Props> = ({ vendorId, health, summary, on
             title={aiEnabled ? "Turn AI off (vendor gets a manual form)" : "Turn AI on"}
             className={`rounded-xl p-2 text-left ring-1 ${aiEnabled ? "bg-emerald-50 ring-emerald-200" : "bg-red-50 ring-red-200"}`}
           >
-            <span className="flex items-center gap-1 text-[10px] font-bold uppercase text-slate-500"><Power className="h-3 w-3" /> AI</span>
+            <span className="flex items-center gap-1 text-[11px] font-bold uppercase text-slate-500"><Power className="h-3 w-3" /> AI</span>
             <span className={`block text-sm font-extrabold ${aiEnabled ? "text-emerald-700" : "text-red-700"}`}>{aiEnabled ? "On" : "Off"}</span>
-            <span className="block text-[9px] text-slate-500">tap to {aiEnabled ? "turn off" : "turn on"}</span>
+            <span className="block text-[11px] text-slate-500">tap to {aiEnabled ? "turn off" : "turn on"}</span>
           </button>
           <div className="rounded-xl bg-white p-2 ring-1 ring-slate-200" title={`₹${(budget?.total_spent_inr ?? 0).toFixed(4)} of ₹${budget?.budget_cap_inr ?? 10000} · ${budget?.total_closes ?? 0} closes`}>
-            <span className="flex items-center gap-1 text-[10px] font-bold uppercase text-slate-500"><DollarSign className="h-3 w-3" /> Cost</span>
+            <span className="flex items-center gap-1 text-[11px] font-bold uppercase text-slate-500"><DollarSign className="h-3 w-3" /> Cost</span>
             <span className="block text-sm font-extrabold text-paytm-navy">₹{(budget?.avg_cost_per_close_inr ?? 0).toFixed(3)}</span>
-            <span className="block text-[9px] text-slate-500">per close · {budget?.total_closes ?? 0}</span>
+            <span className="block text-[11px] text-slate-500">per close · {budget?.total_closes ?? 0}</span>
           </div>
           <button
             onClick={handleResetDemo}
             disabled={busy}
             className="rounded-xl bg-white p-2 text-left ring-1 ring-slate-200 hover:bg-slate-50"
           >
-            <span className="flex items-center gap-1 text-[10px] font-bold uppercase text-slate-500"><RefreshCw className="h-3 w-3" /> Demo</span>
+            <span className="flex items-center gap-1 text-[11px] font-bold uppercase text-slate-500"><RefreshCw className="h-3 w-3" /> Demo</span>
             <span className="block text-sm font-extrabold text-slate-800">Reset</span>
-            <span className="block text-[9px] text-slate-500">fresh data</span>
+            <span className="block text-[11px] text-slate-500">fresh data</span>
           </button>
         </div>
         <OnDeviceModels refreshKey={health} />
@@ -189,16 +190,17 @@ export const OperatorConsole: React.FC<Props> = ({ vendorId, health, summary, on
     <div className="space-y-4">
 
       {/* AI switch, cost per close and uptime are in the left rail */}
-      <div className="grid gap-4 md:grid-cols-2">
-        {/* RESILIENCE CONTROLS: Provider Fallback + Webhook + One-Click Reset */}
-        <div className="rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-200">
+      <div className="grid gap-4 lg:grid-cols-5">
+        {/* Providers and demo: one wide, short card */}
+        <div className="rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-200 lg:col-span-3">
           <p className="text-xs font-extrabold uppercase text-slate-700">Providers and demo</p>
-          <div className="mt-2 flex flex-wrap gap-1.5">
+          <p className="mt-0.5 text-xs text-slate-500">Which model answers closes, a test Paytm payment, and a fresh demo.</p>
+          <div className="mt-3 flex flex-wrap gap-2">
             {["gemini", "openrouter", "ollama", "fallback_local", "cached_replay"].map((p) => (
               <button
                 key={p}
                 onClick={() => handleProviderChange(p)}
-                className={`rounded-lg px-2 py-1 text-[11px] font-bold ${
+                className={`rounded-lg px-3 py-1.5 text-xs font-bold ${
                   health?.system_settings?.llm_provider === p
                     ? "bg-paytm-navy text-white"
                     : "bg-slate-100 text-slate-700 hover:bg-slate-200"
@@ -208,29 +210,74 @@ export const OperatorConsole: React.FC<Props> = ({ vendorId, health, summary, on
               </button>
             ))}
           </div>
-          <div className="mt-2.5 flex gap-1.5">
+          <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3">
+            <span className="text-xs font-semibold text-slate-600">Test payment ₹</span>
             <input
               type="number"
               value={webhookAmt}
               onChange={(e) => setWebhookAmt(e.target.value)}
-              className="w-24 rounded-lg border border-slate-300 px-2 py-1 text-xs"
+              className="w-24 rounded-lg border border-slate-300 px-2 py-1.5 text-sm"
             />
             <button
               onClick={handleSimulateWebhook}
               disabled={busy}
-              className="flex flex-1 items-center justify-center gap-1 rounded-lg bg-paytm-light px-2 py-1 text-xs font-bold text-paytm-navy"
+              className="flex items-center gap-1.5 rounded-lg bg-paytm-light px-3 py-1.5 text-xs font-bold text-paytm-navy"
             >
               <Volume2 className="h-3.5 w-3.5" /> Paytm payment
             </button>
+            <button
+              onClick={handleResetDemo}
+              disabled={busy}
+              className="ml-auto flex items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50"
+            >
+              <RefreshCw className="h-3.5 w-3.5" /> Reset demo
+            </button>
           </div>
-          <button
-            onClick={handleResetDemo}
-            disabled={busy}
-            className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-lg border border-slate-300 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50"
-          >
-            <RefreshCw className="h-3.5 w-3.5" /> Reset demo
-          </button>
         </div>
+
+        {/* Run List */}
+        <div className="rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-200 lg:col-span-2">
+          <div className="flex items-center justify-between">
+            <h3 className="flex items-center gap-1.5 text-sm font-extrabold text-slate-800">
+              <Activity className="h-4 w-4 text-paytm-navy" /> Runs
+            </h3>
+            <button onClick={loadTraces} className="text-xs font-bold text-paytm-navy underline">
+              Refresh
+            </button>
+          </div>
+          <div className="mt-2 grid max-h-[176px] gap-2 overflow-y-auto pr-1 sm:grid-cols-2">
+            {traces.map((t) => (
+              <button
+                key={t.run.id}
+                onClick={() => setSelectedRunId(t.run.id)}
+                className={`w-full rounded-xl border p-2.5 text-left text-xs transition ${
+                  activeTrace?.run.id === t.run.id
+                    ? "border-paytm-cyan bg-paytm-light"
+                    : "border-slate-200 bg-slate-50 hover:bg-slate-100"
+                }`}
+              >
+                <div className="flex items-center justify-between">
+                  <span className="font-mono font-bold text-paytm-navy">{t.run.trigger_type}</span>
+                  <span
+                    className={`rounded px-1.5 py-0.5 text-[10px] font-bold uppercase ${
+                      t.run.outcome === "done"
+                        ? "bg-emerald-100 text-emerald-800"
+                        : t.run.outcome === "blocked"
+                          ? "bg-red-100 text-red-800"
+                          : "bg-amber-100 text-amber-800"
+                    }`}
+                  >
+                    {t.run.outcome}
+                  </span>
+                </div>
+                <p className="mt-1 font-mono text-[10px] text-slate-500">
+                  {t.run.id} · {t.steps.length} steps · ₹{Number(t.run.total_cost_inr || 0).toFixed(4)}
+                </p>
+              </button>
+            ))}
+          </div>
+        </div>
+
       </div>
 
       <AIInsightsPanel />
@@ -299,58 +346,23 @@ export const OperatorConsole: React.FC<Props> = ({ vendorId, health, summary, on
 
       {/* AGENT TRACE VIEWER (Append-Only Audit Trail) */}
       <div className="grid gap-4 lg:grid-cols-3">
-        {/* Run List */}
-        <div className="rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-200">
+        {/* Step-by-step AI vs Code Split Inspector */}
+        <div className="rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-200 lg:col-span-3">
           <div className="flex items-center justify-between">
             <h3 className="flex items-center gap-1.5 text-sm font-extrabold text-slate-800">
-              <Activity className="h-4 w-4 text-paytm-navy" /> Runs
+              <Cpu className="h-4 w-4 text-paytm-navy" /> Steps
             </h3>
-            <button onClick={loadTraces} className="text-xs font-bold text-paytm-navy underline">
-              Refresh
+            <button
+              onClick={() => setShowDetails((d) => !d)}
+              className={`rounded-full px-3 py-1 text-xs font-bold ${showDetails ? "bg-paytm-navy text-white" : "bg-slate-100 text-slate-700"}`}
+            >
+              {showDetails ? "Hide details" : "Show details"}
             </button>
           </div>
-          <div className="mt-3 max-h-[520px] space-y-2 overflow-y-auto">
-            {traces.map((t) => (
-              <button
-                key={t.run.id}
-                onClick={() => setSelectedRunId(t.run.id)}
-                className={`w-full rounded-xl border p-2.5 text-left text-xs transition ${
-                  activeTrace?.run.id === t.run.id
-                    ? "border-paytm-cyan bg-paytm-light"
-                    : "border-slate-200 bg-slate-50 hover:bg-slate-100"
-                }`}
-              >
-                <div className="flex items-center justify-between">
-                  <span className="font-mono font-bold text-paytm-navy">{t.run.trigger_type}</span>
-                  <span
-                    className={`rounded px-1.5 py-0.5 text-[10px] font-bold uppercase ${
-                      t.run.outcome === "done"
-                        ? "bg-emerald-100 text-emerald-800"
-                        : t.run.outcome === "blocked"
-                          ? "bg-red-100 text-red-800"
-                          : "bg-amber-100 text-amber-800"
-                    }`}
-                  >
-                    {t.run.outcome}
-                  </span>
-                </div>
-                <p className="mt-1 font-mono text-[10px] text-slate-500">
-                  {t.run.id} · {t.steps.length} steps · ₹{Number(t.run.total_cost_inr || 0).toFixed(4)}
-                </p>
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {/* Step-by-step AI vs Code Split Inspector */}
-        <div className="rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-200 lg:col-span-2">
-          <h3 className="flex items-center gap-1.5 text-sm font-extrabold text-slate-800">
-            <Cpu className="h-4 w-4 text-paytm-navy" /> Steps
-          </h3>
           {!activeTrace ? (
             <p className="mt-4 text-xs text-slate-500">No close yet.</p>
           ) : (
-            <div className="mt-3 space-y-3">
+            <div className="mt-3 grid gap-2.5 md:grid-cols-2">
               {activeTrace.steps.map((s: any) => {
                 const isAI = s.stage === "extraction" || s.stage === "stt" || s.stage === "explanation_and_validation";
                 return (
@@ -392,7 +404,7 @@ export const OperatorConsole: React.FC<Props> = ({ vendorId, health, summary, on
                       </div>
                     </div>
 
-                    <p className="mt-1.5 font-mono text-[10px] text-slate-500">
+                    {showDetails && <><p className="mt-1.5 font-mono text-[11px] text-slate-500">
                       tool={s.tool} · input_hash={s.input_hash}
                       {s.model ? ` · model=${s.model}` : ""}
                       {s.approved_by ? ` · approved_by=${s.approved_by}` : ""}
@@ -403,7 +415,7 @@ export const OperatorConsole: React.FC<Props> = ({ vendorId, health, summary, on
                       <pre className="mt-1 max-h-48 overflow-auto rounded-lg bg-slate-900 p-2.5 font-mono text-[11px] text-emerald-300">
                         {JSON.stringify(s.output, null, 2)}
                       </pre>
-                    </details>
+                    </details></>}
                   </div>
                 );
               })}
