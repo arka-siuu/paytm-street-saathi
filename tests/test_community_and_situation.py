@@ -84,6 +84,21 @@ def test_sudden_situation_and_community_knowledge_graph_api(tmp_path: Path, monk
         assert "+91" not in str(g)
         assert "@paytm" not in str(g)
 
+        # Universal scenario interpreter accepts ANY scenario with transparent ground-truth context & honest limits
+        for text, expected_cat in [
+            ("wife is leaving and family crisis", "Personal / Family Emergency"),
+            ("BBMP bandh and road dug up", "Civic / Bandh / Street Disruption"),
+            ("global geopolitical oil shock news", "Wholesale Mandi Price Spike"),
+            ("random unexpected macro news event", "Macro / External News Shock"),
+        ]:
+            ir = client.post("/api/arena/interpret-shock", json={"scenario_text": text, "start_day": 8})
+            assert ir.status_code == 200
+            ib = ir.json()
+            assert ib["category"] == expected_cat
+            assert len(ib["ground_truth_context"]) > 20
+            assert len(ib["evidence_note"]) > 20
+            assert len(ib["honest_limit"]) > 15
+
 
 def test_situation_counts_paytm_money_like_the_close(tmp_path):
     """The sudden-situation check must start from cash + Paytm (money_available), not cash alone."""

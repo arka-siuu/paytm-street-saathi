@@ -142,6 +142,11 @@ export const api = {
       body: JSON.stringify(body),
     }),
   arenaSample: () => request<any>("/api/arena/sample"),
+  interpretShock: (scenario_text: string, start_day = 8) =>
+    request<any>("/api/arena/interpret-shock", {
+      method: "POST",
+      body: JSON.stringify({ scenario_text, start_day }),
+    }),
   reportSituation: (vendorId: string, situation_text: string, preset_id?: string) =>
     request<any>(`/api/vendors/${vendorId}/situation`, {
       method: "POST",

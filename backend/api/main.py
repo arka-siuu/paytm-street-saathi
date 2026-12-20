@@ -178,6 +178,11 @@ class SuddenSituationRequest(BaseModel):
     preset_id: str | None = None
 
 
+class InterpretShockRequest(BaseModel):
+    scenario_text: str = Field(..., min_length=1, max_length=240)
+    start_day: int = Field(default=8, ge=1, le=30)
+
+
 # ---- Pre-recorded Demo Clips (run through the EXACT SAME live pipeline!) ----
 
 DEMO_CLIPS = [
@@ -1091,6 +1096,12 @@ def post_arena_run(req: ArenaRunRequest) -> dict[str, Any]:
 def get_arena_sample() -> dict[str, Any]:
     """Instant pre-recorded sample run for zero-compute stage fallback."""
     return get_prerecorded_sample_arena()
+
+
+@app.post("/api/arena/interpret-shock")
+def post_arena_interpret_shock(req: InterpretShockRequest) -> dict[str, Any]:
+    """Accept ANY real-world scenario and return transparent Indian street-vendor parameters, context, evidence, and honest limits."""
+    return community_svc.interpret_merchant_scenario(req.scenario_text, start_day=req.start_day)
 
 
 @app.post("/api/vendors/{vendor_id}/situation")

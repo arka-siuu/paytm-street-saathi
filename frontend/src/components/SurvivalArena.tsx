@@ -416,7 +416,8 @@ export const SurvivalArena: React.FC<Props> = ({ initialCustomShock }) => {
   ]);
   const [customInput, setCustomInput] = useState<string>("");
   const [customShock, setCustomShock] = useState<any | null>(initialCustomShock || null);
-  const [customGuardMsg, setCustomGuardMsg] = useState<string | null>(null);
+  const [scenarioEvidence, setScenarioEvidence] = useState<any | null>(null);
+  const [scenarioProgress, setScenarioProgress] = useState<number>(0);
   const [comparePlan, setComparePlan] = useState<string>("saathi_plan");
   const [sideTab, setSideTab] = useState<"inspector" | "notes" | "guide">("inspector");
   const [dayIdx, setDayIdx] = useState<number>(0);
@@ -505,39 +506,35 @@ export const SurvivalArena: React.FC<Props> = ({ initialCustomShock }) => {
     runLiveArena(seed, updated, customShock, true);
   };
 
+  const runScenarioText = async (rawText: string) => {
+    const text = rawText.trim();
+    if (!text) return;
+    setScenarioProgress(35);
+    try {
+      const interpreted = await api.interpretShock(text, Math.min(25, Math.max(2, dayIdx + 1)));
+      setScenarioProgress(75);
+      setScenarioEvidence(interpreted);
+      const nextObj = {
+        label: interpreted.category,
+        start_day: interpreted.start_day,
+        duration_days: interpreted.duration_days,
+        sales_mult: interpreted.sales_mult,
+        cost_mult: interpreted.cost_mult,
+        extra_cost_inr: interpreted.extra_cost_inr,
+        due_pressure: interpreted.due_pressure,
+      };
+      setCustomShock(nextObj);
+      await runLiveArena(seed, shocks, nextObj, true);
+      setScenarioProgress(100);
+      setTimeout(() => setScenarioProgress(0), 250);
+    } catch {
+      setScenarioProgress(0);
+    }
+  };
+
   const handleApplyCustomSituation = (e: React.FormEvent) => {
     e.preventDefault();
-    const text = customInput.trim();
-    if (!text) return;
-    const low = text.toLowerCase();
-    const isCrowd = /crowd|festival|rush|match|holiday|bheed/.test(low);
-    const isRain = /rain|barish|monsoon|storm|flood|weather/.test(low);
-    const isPrice = /oil|tel|onion|pyaaz|price|spike|mandi|veg|tomato|milk|batter|mehnga/.test(low);
-    const isGas = /gas|cylinder|stove|refill|fuel/.test(low);
-    const isCredit = /supplier|due|credit|udhaar|baaki|cash demand|rent|power/.test(low);
-
-    if (!isCrowd && !isRain && !isPrice && !isGas && !isCredit) {
-      setCustomGuardMsg("Not a stall shock — try: rain, oil +₹40, gas cylinder empty, festival crowd, or supplier due.");
-      return;
-    }
-
-    const salesMult = isCrowd ? 1.4 : isRain ? 0.65 : isGas ? 0.88 : 0.95;
-    const costMult = isPrice ? 1.28 : isCrowd ? 1.2 : isCredit ? 1.05 : 1.0;
-    const extraCost = isGas ? 400 : isPrice ? 200 : 0;
-    const nextObj = {
-      label: text.slice(0, 44),
-      start_day: Math.min(25, Math.max(2, dayIdx + 1)),
-      duration_days: 5,
-      sales_mult: salesMult,
-      cost_mult: costMult,
-      extra_cost_inr: extraCost,
-      due_pressure: isCredit || isGas,
-    };
-    setCustomGuardMsg(
-      `Applied D${nextObj.start_day}–D${nextObj.start_day + 4}: Sales ${Math.round((salesMult - 1) * 100)}%, Cost +${Math.round((costMult - 1) * 100)}%${extraCost ? `, +₹${extraCost}/d` : ""}`,
-    );
-    setCustomShock(nextObj);
-    runLiveArena(seed, shocks, nextObj, true);
+    runScenarioText(customInput);
   };
 
   const basePlan = data?.plans?.do_nothing;
@@ -837,27 +834,61 @@ export const SurvivalArena: React.FC<Props> = ({ initialCustomShock }) => {
             <input
               type="text"
               value={customInput}
-              onChange={(e) => {
-                setCustomInput(e.target.value);
-                if (customGuardMsg) setCustomGuardMsg(null);
-              }}
-              placeholder="Merchant shock (e.g. Oil +₹40, Cylinder)"
-              className="min-w-0 flex-1 rounded-lg border border-slate-200 px-2.5 py-1 text-xs"
+              onChange={(e) => setCustomInput(e.target.value)}
+              placeholder="Any real scenario (rain, family crisis, bandh, oil +₹40)..."
+              className="min-w-0 flex-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs focus:border-paytm-navy focus:outline-none"
             />
-            <button type="submit" disabled={loading} className="rounded-lg bg-paytm-navy px-2.5 py-1 text-xs font-semibold text-white">
-              Apply
+            <button
+              type="submit"
+              disabled={loading || scenarioProgress > 0}
+              className="rounded-lg bg-paytm-navy px-3 py-1.5 text-xs font-bold text-white transition active:scale-95 disabled:opacity-50"
+            >
+              {scenarioProgress > 0 ? `${scenarioProgress}%` : "Simulate"}
             </button>
           </form>
-          {customGuardMsg && (
-            <p
-              className={`mt-1.5 rounded-lg px-2 py-1 text-[10px] font-semibold ${
-                customGuardMsg.startsWith("Applied")
-                  ? "bg-emerald-50 text-emerald-800"
-                  : "bg-rose-50 text-rose-700"
-              }`}
-            >
-              {customGuardMsg}
-            </p>
+
+          {/* Animated Progress Indicator when interpreting & running any custom scenario */}
+          {scenarioProgress > 0 && (
+            <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
+              <div className="h-full bg-paytm-cyan transition-all duration-150" style={{ width: `${scenarioProgress}%` }} />
+            </div>
+          )}
+
+          {/* 1-click real-life Indian merchant scenario chips */}
+          <div className="mt-1.5 flex flex-wrap gap-1">
+            {["Family medical emergency", "BBMP road work", "Gas cylinder empty", "IPL match crowd"].map((ex) => (
+              <button
+                key={ex}
+                type="button"
+                onClick={() => {
+                  setCustomInput(ex);
+                  runScenarioText(ex);
+                }}
+                className="rounded-md bg-slate-50 px-2 py-0.5 text-[10px] font-medium text-slate-600 ring-1 ring-slate-200 hover:bg-paytm-light hover:text-paytm-navy"
+              >
+                + {ex}
+              </button>
+            ))}
+          </div>
+
+          {/* Ground-Truth Reality & Evidence Card for ANY entered scenario */}
+          {scenarioEvidence && (
+            <div className="mt-2 space-y-1.5 rounded-xl border border-sky-200 bg-sky-50/70 p-2.5 text-[11px]">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-bold text-paytm-navy">{scenarioEvidence.category}</span>
+                <span className="rounded bg-white px-1.5 py-0.5 font-mono text-[10px] font-bold text-slate-700">
+                  D{scenarioEvidence.start_day}–D{scenarioEvidence.start_day + scenarioEvidence.duration_days - 1} · Sales{" "}
+                  {Math.round((scenarioEvidence.sales_mult - 1) * 100)}% · Cost +
+                  {Math.round((scenarioEvidence.cost_mult - 1) * 100)}%
+                  {scenarioEvidence.extra_cost_inr > 0 ? ` · +₹${scenarioEvidence.extra_cost_inr}/d` : ""}
+                </span>
+              </div>
+              <p className="leading-snug text-slate-800">
+                <b>Ground-truth reality:</b> {scenarioEvidence.ground_truth_context}
+              </p>
+              <p className="leading-snug text-slate-600">{scenarioEvidence.evidence_note}</p>
+              <p className="text-[10px] font-medium text-amber-900">{scenarioEvidence.honest_limit}</p>
+            </div>
           )}
         </div>
 
